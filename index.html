@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>冬夜星愿树 · Merry Christmas 2026</title>
+    <meta
+      name="description"
+      content="在冬夜极光与漫天飞雪之下，点亮属于你的 3D 圣诞树，挂上星愿、聆听《圣诞结》与冬夜旋律。"
+    />
+    <meta property="og:title" content="冬夜星愿树 · Merry Christmas 2026" />
+    <meta
+      property="og:description"
+      content="交互式 3D 圣诞树网页：极光飘雪、星尘鼠标拖尾、许愿挂饰与圣诞明信片。"
+    />
+    <meta property="og:type" content="website" />
+    <meta name="theme-color" content="#060c1a" />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3CradialGradient id='g' cx='50%25' cy='50%25' r='50%25'%3E%3Cstop offset='0%25' stop-color='%23fff6d6'/%3E%3Cstop offset='60%25' stop-color='%23f6c667'/%3E%3Cstop offset='100%25' stop-color='%23d4942a'/%3E%3C/radialGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='%23060c1a'/%3E%3Cpath d='M32 8l6.2 16.5L55 30.8l-16.8 6.3L32 54l-6.2-16.9L9 30.8l16.8-6.3z' fill='url(%23g)'/%3E%3C/svg%3E"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Noto+Serif+SC:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <canvas id="webgl-canvas" aria-label="3D 圣诞树交互场景"></canvas>
+    <canvas id="cursor-trail-canvas" aria-hidden="true"></canvas>
+    <div id="hud-root"></div>
+    <div id="loading-veil" role="status" aria-live="polite">
+      <div class="loading-core">
+        <div class="loading-star" aria-hidden="true">✦</div>
+        <p class="loading-title">正在点亮冬夜星愿树…</p>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
