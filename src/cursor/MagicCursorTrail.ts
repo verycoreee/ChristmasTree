@@ -29,13 +29,13 @@ interface PaletteSpec {
 }
 
 const AZURE_PALETTE: PaletteSpec = {
-  inner: '#f2fbff',
-  mid: '#5ecbff',
-  outer: '#1d6bff',
-  sparkle: '#9ce6ff',
+  inner: '#f6fcff',
+  mid: '#52c8ff',
+  outer: '#1e66ff',
+  sparkle: '#a6e9ff',
 };
 
-const MAX_PARTICLES = 520;
+const MAX_PARTICLES = 540;
 
 export class MagicCursorTrail {
   private readonly canvas: HTMLCanvasElement;
@@ -127,14 +127,14 @@ export class MagicCursorTrail {
     const actualCount = this.reducedMotion ? Math.ceil(count * 0.4) : count;
     for (let i = 0; i < actualCount; i++) {
       const angle = (Math.PI * 2 * i) / actualCount + (Math.random() - 0.5) * 0.35;
-      const speed = 1.4 + Math.random() * 4.2;
+      const speed = 1.4 + Math.random() * 4.0;
       const isSparkle = i % 3 === 0;
       this.pushParticle({
         x: x + (Math.random() - 0.5) * 4,
         y: y + (Math.random() - 0.5) * 4,
         vx: Math.cos(angle) * speed,
         vy: Math.sin(angle) * speed,
-        radius: isSparkle ? 4 + Math.random() * 4 : 5 + Math.random() * 8,
+        radius: isSparkle ? 4 + Math.random() * 4 : 4.5 + Math.random() * 7.5,
         life: 0,
         maxLife: 420 + Math.random() * 340,
         spriteIdx: isSparkle ? 3 : Math.floor(Math.random() * 3),
@@ -166,9 +166,9 @@ export class MagicCursorTrail {
 
   private buildSprites(palette: PaletteSpec): void {
     this.sprites = [
-      this.createOrbSprite(palette.inner, palette.mid, palette.outer, 0.96, 0.72),
-      this.createOrbSprite('#ffffff', palette.mid, palette.outer, 0.9, 0.52),
-      this.createOrbSprite(palette.mid, palette.outer, palette.outer, 0.85, 0.35),
+      this.createOrbSprite(palette.inner, palette.mid, palette.outer, 0.96, 0.68),
+      this.createOrbSprite('#ffffff', palette.mid, palette.outer, 0.9, 0.48),
+      this.createOrbSprite(palette.mid, palette.outer, palette.outer, 0.84, 0.32),
       this.createSparkleSprite('#ffffff', palette.sparkle),
     ];
   }
@@ -188,8 +188,9 @@ export class MagicCursorTrail {
     const half = size / 2;
     const grad = gctx.createRadialGradient(half, half, 0, half, half, half);
     grad.addColorStop(0, this.withAlpha(c0, coreAlpha));
-    grad.addColorStop(0.28, this.withAlpha(c1, midAlpha));
-    grad.addColorStop(0.65, this.withAlpha(c2, 0.24));
+    grad.addColorStop(0.24, this.withAlpha(c1, midAlpha));
+    grad.addColorStop(0.58, this.withAlpha(c2, 0.2));
+    grad.addColorStop(0.85, this.withAlpha(c2, 0.04));
     grad.addColorStop(1, 'rgba(0,0,0,0)');
     gctx.fillStyle = grad;
     gctx.fillRect(0, 0, size, size);
@@ -206,7 +207,8 @@ export class MagicCursorTrail {
 
     const grad = gctx.createRadialGradient(half, half, 0, half, half, half * 0.72);
     grad.addColorStop(0, this.withAlpha(core, 1));
-    grad.addColorStop(0.35, this.withAlpha(halo, 0.55));
+    grad.addColorStop(0.32, this.withAlpha(halo, 0.52));
+    grad.addColorStop(0.75, this.withAlpha(halo, 0.08));
     grad.addColorStop(1, 'rgba(0,0,0,0)');
     gctx.fillStyle = grad;
     gctx.fillRect(0, 0, size, size);
@@ -217,11 +219,11 @@ export class MagicCursorTrail {
     for (let i = 0; i < 2; i++) {
       gctx.rotate(Math.PI / 2);
       gctx.beginPath();
-      gctx.moveTo(0, -half * 0.86);
-      gctx.quadraticCurveTo(2.4, -2.4, half * 0.86, 0);
-      gctx.quadraticCurveTo(2.4, 2.4, 0, half * 0.86);
-      gctx.quadraticCurveTo(-2.4, 2.4, -half * 0.86, 0);
-      gctx.quadraticCurveTo(-2.4, -2.4, 0, -half * 0.86);
+      gctx.moveTo(0, -half * 0.84);
+      gctx.quadraticCurveTo(2.0, -2.0, half * 0.84, 0);
+      gctx.quadraticCurveTo(2.0, 2.0, 0, half * 0.84);
+      gctx.quadraticCurveTo(-2.0, 2.0, -half * 0.84, 0);
+      gctx.quadraticCurveTo(-2.0, -2.0, 0, -half * 0.84);
       gctx.fill();
     }
     gctx.restore();
@@ -280,7 +282,7 @@ export class MagicCursorTrail {
     this.lastX = e.clientX;
     this.lastY = e.clientY;
     this.hasLast = true;
-    this.burstAt(e.clientX, e.clientY, 20);
+    this.burstAt(e.clientX, e.clientY, 18);
   }
 
   private spawnRibbonPoint(
@@ -291,20 +293,20 @@ export class MagicCursorTrail {
     dist: number
   ): void {
     const primaryCount = this.reducedMotion ? 1 : dist > 16 ? 2 : 1;
-    const scatterScale = this.reducedMotion ? 4 : 9;
+    const scatterScale = this.reducedMotion ? 4 : 8.5;
 
     for (let i = 0; i < primaryCount; i++) {
       const angle = Math.random() * Math.PI * 2;
       const offset = Math.random() * scatterScale;
-      const speedJitter = 0.25 + Math.random() * 0.65;
+      const speedJitter = 0.22 + Math.random() * 0.6;
       const isDeep = Math.random() < 0.42;
 
       this.pushParticle({
         x: x + Math.cos(angle) * offset,
         y: y + Math.sin(angle) * offset,
         vx: inheritedVx * 0.35 + Math.cos(angle) * speedJitter,
-        vy: inheritedVy * 0.35 + Math.sin(angle) * speedJitter - 0.12,
-        radius: 5.5 + Math.random() * 7.8,
+        vy: inheritedVy * 0.35 + Math.sin(angle) * speedJitter - 0.1,
+        radius: 5.2 + Math.random() * 7.4,
         life: 0,
         maxLife: 480 + Math.random() * 300,
         spriteIdx: isDeep ? 2 : Math.random() < 0.55 ? 0 : 1,
@@ -313,7 +315,6 @@ export class MagicCursorTrail {
       });
     }
 
-    // Crisp bokeh satellite & micro-sparkle (video bubbly comet edge)
     if (!this.reducedMotion && Math.random() < 0.34) {
       const angle = Math.random() * Math.PI * 2;
       const offset = 6 + Math.random() * 11;
@@ -321,9 +322,9 @@ export class MagicCursorTrail {
       this.pushParticle({
         x: x + Math.cos(angle) * offset,
         y: y + Math.sin(angle) * offset,
-        vx: inheritedVx * 0.2 + Math.cos(angle) * (0.4 + Math.random() * 0.8),
-        vy: inheritedVy * 0.2 + Math.sin(angle) * (0.4 + Math.random() * 0.8) - 0.18,
-        radius: useSparkle ? 3.2 + Math.random() * 3.8 : 2.3 + Math.random() * 3.5,
+        vx: inheritedVx * 0.2 + Math.cos(angle) * (0.4 + Math.random() * 0.75),
+        vy: inheritedVy * 0.2 + Math.sin(angle) * (0.4 + Math.random() * 0.75) - 0.16,
+        radius: useSparkle ? 3.2 + Math.random() * 3.6 : 2.2 + Math.random() * 3.4,
         life: 0,
         maxLife: 540 + Math.random() * 320,
         spriteIdx: useSparkle ? 3 : 1,
@@ -374,8 +375,8 @@ export class MagicCursorTrail {
       p.rotation += p.vr * dtFactor;
 
       const t = p.life / p.maxLife;
-      const alpha = Math.pow(1 - t, 1.35);
-      const scale = 1 - t * 0.62;
+      const alpha = Math.pow(1 - t, 1.38);
+      const scale = 1 - t * 0.64;
       const r = p.radius * scale;
       const sprite = this.sprites[p.spriteIdx];
 

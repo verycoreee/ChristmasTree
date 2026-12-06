@@ -1,4 +1,4 @@
-export type BuiltinMelodyId = 'winter-ballad' | 'silent-night' | 'merry-christmas';
+export type BuiltinMelodyId = 'winter-piano' | 'silent-night' | 'merry-christmas';
 
 export interface AudioStatus {
   isPlaying: boolean;
@@ -20,14 +20,14 @@ export interface AudioEnergy {
 
 interface MelodyNote {
   midi: number;
-  dur: number; // beats
+  dur: number;
   bass?: number;
 }
 
 const MELODIES: Record<BuiltinMelodyId, { label: string; bpm: number; notes: MelodyNote[] }> = {
-  'winter-ballad': {
-    label: '冬夜慢板 · 圣诞序曲',
-    bpm: 72,
+  'winter-piano': {
+    label: '冬夜钢琴 · 序曲',
+    bpm: 68,
     notes: [
       { midi: 67, dur: 1.5, bass: 43 },
       { midi: 71, dur: 0.5 },
@@ -59,7 +59,7 @@ const MELODIES: Record<BuiltinMelodyId, { label: string; bpm: number; notes: Mel
   },
   'silent-night': {
     label: '平安夜 · Silent Night',
-    bpm: 66,
+    bpm: 64,
     notes: [
       { midi: 67, dur: 1.5, bass: 43 },
       { midi: 69, dur: 0.5 },
@@ -101,8 +101,8 @@ const MELODIES: Record<BuiltinMelodyId, { label: string; bpm: number; notes: Mel
     ],
   },
   'merry-christmas': {
-    label: '圣诞颂歌 · Merry Christmas',
-    bpm: 112,
+    label: '圣诞颂歌 · Waltz',
+    bpm: 104,
     notes: [
       { midi: 62, dur: 1.0, bass: 43 },
       { midi: 67, dur: 1.0, bass: 43 },
@@ -157,8 +157,8 @@ export class AudioEngine {
 
   private isPlaying = false;
   private sourceType: 'mp3' | 'builtin' = 'builtin';
-  private customTrackLabel = '陈奕迅 · 圣诞结 (Merry Christmas)';
-  private builtinId: BuiltinMelodyId = 'winter-ballad';
+  private customTrackLabel = '陈奕迅 · 圣诞结';
+  private builtinId: BuiltinMelodyId = 'winter-piano';
   private volume = 0.72;
   private sfxEnabled = true;
 
@@ -207,7 +207,7 @@ export class AudioEngine {
       if (exists) {
         this.hasDeployedMp3 = true;
         this.sourceType = 'mp3';
-        this.customTrackLabel = '陈奕迅 · 圣诞结 (Merry Christmas)';
+        this.customTrackLabel = '陈奕迅 · 圣诞结';
         this.attachAudioUrl('./audio/merry-christmas.mp3');
       }
     }
@@ -269,7 +269,7 @@ export class AudioEngine {
       URL.revokeObjectURL(this.currentObjectUrl);
     }
     this.currentObjectUrl = URL.createObjectURL(file);
-    this.customTrackLabel = file.name.replace(/\.[^.]+$/, '') || '本地圣诞歌曲';
+    this.customTrackLabel = file.name.replace(/\.[^.]+$/, '') || '本地圣诞音频';
     this.sourceType = 'mp3';
     this.attachAudioUrl(this.currentObjectUrl);
     this.stopBuiltinScheduler();
@@ -291,7 +291,7 @@ export class AudioEngine {
   public setSfxEnabled(enabled: boolean): void {
     this.sfxEnabled = enabled;
     if (this.sfxGain && this.ctx) {
-      this.sfxGain.gain.setTargetAtTime(enabled ? 0.65 : 0, this.ctx.currentTime, 0.03);
+      this.sfxGain.gain.setTargetAtTime(enabled ? 0.58 : 0, this.ctx.currentTime, 0.03);
     }
     this.emitStatus();
   }
@@ -349,7 +349,7 @@ export class AudioEngine {
     void this.ensureContext().then(() => {
       if (!this.ctx || !this.sfxGain) return;
       const midi = CHIME_SCALE_MIDI[Math.abs(seedIndex) % CHIME_SCALE_MIDI.length];
-      this.triggerBellNote(midi, this.ctx.currentTime, 0.22, 1.35, this.sfxGain);
+      this.triggerFeltPianoNote(midi, this.ctx.currentTime, 0.22, 1.8, this.sfxGain);
     });
   }
 
@@ -360,30 +360,14 @@ export class AudioEngine {
       const now = this.ctx.currentTime;
       const arp = [67, 71, 74, 78, 79, 83, 86, 91];
       arp.forEach((midi, idx) => {
-        this.triggerBellNote(midi, now + idx * 0.065, 0.2 - idx * 0.012, 1.8, this.sfxGain!);
+        this.triggerFeltPianoNote(
+          midi,
+          now + idx * 0.075,
+          0.19 - idx * 0.011,
+          2.2,
+          this.sfxGain!
+        );
       });
-    });
-  }
-
-  public playGiftPop(): void {
-    if (!this.sfxEnabled) return;
-    void this.ensureContext().then(() => {
-      if (!this.ctx || !this.sfxGain) return;
-      const t = this.ctx.currentTime;
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(240, t);
-      osc.frequency.exponentialRampToValueAtTime(520, t + 0.085);
-      gain.gain.setValueAtTime(0.18, t);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
-      osc.connect(gain);
-      gain.connect(this.sfxGain);
-      osc.start(t);
-      osc.stop(t + 0.15);
-
-      this.triggerBellNote(79, t + 0.04, 0.15, 0.9, this.sfxGain);
-      this.triggerBellNote(83, t + 0.1, 0.14, 1.0, this.sfxGain);
     });
   }
 
@@ -393,29 +377,27 @@ export class AudioEngine {
       if (!this.ctx || !this.sfxGain) return;
       const t = this.ctx.currentTime;
       [67, 74, 79, 86].forEach((m, i) => {
-        this.triggerBellNote(m, t + i * 0.11, 0.15, 1.4, this.sfxGain!);
+        this.triggerFeltPianoNote(m, t + i * 0.12, 0.14, 1.6, this.sfxGain!);
       });
-      this.triggerBellNote(91, t + 1.12, 0.22, 1.9, this.sfxGain);
+      this.triggerFeltPianoNote(91, t + 1.12, 0.2, 2.2, this.sfxGain);
     });
   }
 
-  public playSnowGust(): void {
+  public playMorphWhoosh(): void {
     if (!this.sfxEnabled) return;
     void this.ensureContext().then(() => {
       if (!this.ctx || !this.sfxGain) return;
-      const dur = 1.6;
+      const dur = 1.4;
       const sr = this.ctx.sampleRate;
       const buf = this.ctx.createBuffer(1, Math.floor(sr * dur), sr);
       const data = buf.getChannelData(0);
       let b0 = 0;
       let b1 = 0;
-      let b2 = 0;
       for (let i = 0; i < data.length; i++) {
         const w = Math.random() * 2 - 1;
-        b0 = 0.997 * b0 + w * 0.029;
-        b1 = 0.985 * b1 + w * 0.032;
-        b2 = 0.95 * b2 + w * 0.048;
-        data[i] = (b0 + b1 + b2) * 0.35;
+        b0 = 0.996 * b0 + w * 0.03;
+        b1 = 0.97 * b1 + w * 0.04;
+        data[i] = (b0 + b1) * 0.35;
       }
 
       const src = this.ctx.createBufferSource();
@@ -423,21 +405,24 @@ export class AudioEngine {
 
       const filter = this.ctx.createBiquadFilter();
       filter.type = 'bandpass';
-      filter.Q.value = 1.4;
+      filter.Q.value = 1.6;
       const t = this.ctx.currentTime;
-      filter.frequency.setValueAtTime(320, t);
-      filter.frequency.exponentialRampToValueAtTime(1100, t + 0.6);
-      filter.frequency.exponentialRampToValueAtTime(380, t + dur);
+      filter.frequency.setValueAtTime(260, t);
+      filter.frequency.exponentialRampToValueAtTime(980, t + 0.55);
+      filter.frequency.exponentialRampToValueAtTime(320, t + dur);
 
       const gain = this.ctx.createGain();
       gain.gain.setValueAtTime(0.001, t);
-      gain.gain.linearRampToValueAtTime(0.24, t + 0.35);
+      gain.gain.linearRampToValueAtTime(0.18, t + 0.32);
       gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
 
       src.connect(filter);
       filter.connect(gain);
       gain.connect(this.sfxGain);
       src.start(t);
+
+      this.triggerFeltPianoNote(74, t + 0.05, 0.12, 1.8, this.sfxGain);
+      this.triggerFeltPianoNote(81, t + 0.18, 0.11, 2.0, this.sfxGain);
     });
   }
 
@@ -451,17 +436,19 @@ export class AudioEngine {
 
   private async ensureContext(): Promise<void> {
     if (!this.ctx) {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       this.ctx = new AudioCtx();
 
       this.masterGain = this.ctx.createGain();
       this.masterGain.gain.value = this.volume;
 
       this.musicGain = this.ctx.createGain();
-      this.musicGain.gain.value = 0.76;
+      this.musicGain.gain.value = 0.78;
 
       this.sfxGain = this.ctx.createGain();
-      this.sfxGain.gain.value = this.sfxEnabled ? 0.65 : 0;
+      this.sfxGain.gain.value = this.sfxEnabled ? 0.58 : 0;
 
       this.analyser = this.ctx.createAnalyser();
       this.analyser.fftSize = 256;
@@ -484,13 +471,13 @@ export class AudioEngine {
 
   private createReverb(ctx: AudioContext): ConvolverNode {
     const convolver = ctx.createConvolver();
-    const length = Math.floor(ctx.sampleRate * 2.1);
+    const length = Math.floor(ctx.sampleRate * 2.4);
     const impulse = ctx.createBuffer(2, length, ctx.sampleRate);
     for (let ch = 0; ch < 2; ch++) {
       const channel = impulse.getChannelData(ch);
       for (let i = 0; i < length; i++) {
-        const decay = Math.pow(1 - i / length, 2.8);
-        channel[i] = (Math.random() * 2 - 1) * decay * 0.34;
+        const decay = Math.pow(1 - i / length, 2.9);
+        channel[i] = (Math.random() * 2 - 1) * decay * 0.36;
       }
     }
     convolver.buffer = impulse;
@@ -549,15 +536,21 @@ export class AudioEngine {
 
   private scheduleMelodyNote(note: MelodyNote, time: number, secPerBeat: number): void {
     if (!this.musicGain) return;
-    this.triggerBellNote(note.midi, time, 0.22, Math.max(0.85, note.dur * secPerBeat * 1.1), this.musicGain);
+    this.triggerFeltPianoNote(
+      note.midi,
+      time,
+      0.24,
+      Math.max(1.1, note.dur * secPerBeat * 1.35),
+      this.musicGain
+    );
     this.synthPulse = Math.min(1, this.synthPulse + 0.35);
 
     if (note.bass !== undefined) {
-      this.triggerWarmPad(note.bass, time, secPerBeat * 2.4, this.musicGain);
+      this.triggerWarmPad(note.bass, time, secPerBeat * 2.8, this.musicGain);
     }
   }
 
-  private triggerBellNote(
+  private triggerFeltPianoNote(
     midi: number,
     time: number,
     peak: number,
@@ -569,36 +562,43 @@ export class AudioEngine {
 
     const osc1 = this.ctx.createOscillator();
     const osc2 = this.ctx.createOscillator();
+    const filter = this.ctx.createBiquadFilter();
     const gain = this.ctx.createGain();
 
-    osc1.type = 'sine';
+    osc1.type = 'triangle';
     osc1.frequency.setValueAtTime(freq, time);
-    osc2.type = 'triangle';
+    osc2.type = 'sine';
     osc2.frequency.setValueAtTime(freq * 2, time);
 
     const overtoneGain = this.ctx.createGain();
-    overtoneGain.gain.setValueAtTime(0.18, time);
-    overtoneGain.gain.exponentialRampToValueAtTime(0.005, time + duration * 0.45);
+    overtoneGain.gain.setValueAtTime(0.14, time);
+    overtoneGain.gain.exponentialRampToValueAtTime(0.004, time + duration * 0.4);
+
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(Math.min(2400, freq * 4.2), time);
+    filter.frequency.exponentialRampToValueAtTime(Math.max(380, freq * 1.4), time + duration * 0.7);
 
     gain.gain.setValueAtTime(0.0001, time);
-    gain.gain.linearRampToValueAtTime(peak, time + 0.012);
+    gain.gain.linearRampToValueAtTime(peak, time + 0.018);
     gain.gain.exponentialRampToValueAtTime(0.0001, time + duration);
 
-    osc1.connect(gain);
+    osc1.connect(filter);
     osc2.connect(overtoneGain);
-    overtoneGain.connect(gain);
+    overtoneGain.connect(filter);
+    filter.connect(gain);
     gain.connect(dest);
+
     if (this.reverbNode) {
       const wet = this.ctx.createGain();
-      wet.gain.value = 0.28;
+      wet.gain.value = 0.34;
       gain.connect(wet);
       wet.connect(this.reverbNode);
     }
 
     osc1.start(time);
     osc2.start(time);
-    osc1.stop(time + duration + 0.04);
-    osc2.stop(time + duration + 0.04);
+    osc1.stop(time + duration + 0.05);
+    osc2.stop(time + duration + 0.05);
   }
 
   private triggerWarmPad(midi: number, time: number, duration: number, dest: AudioNode): void {
@@ -608,14 +608,14 @@ export class AudioEngine {
     const filter = this.ctx.createBiquadFilter();
     const gain = this.ctx.createGain();
 
-    osc.type = 'triangle';
+    osc.type = 'sine';
     osc.frequency.setValueAtTime(freq, time);
 
     filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(420, time);
+    filter.frequency.setValueAtTime(320, time);
 
     gain.gain.setValueAtTime(0.0001, time);
-    gain.gain.linearRampToValueAtTime(0.11, time + 0.14);
+    gain.gain.linearRampToValueAtTime(0.12, time + 0.2);
     gain.gain.exponentialRampToValueAtTime(0.0001, time + duration);
 
     osc.connect(filter);

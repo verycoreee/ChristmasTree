@@ -5,10 +5,10 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { LightPatternId, THEMES, ThemeConfig, ThemeId, WishItem } from '../config/themes';
+import { THEMES, ThemeConfig, ThemeId, WishItem } from '../config/themes';
 import { PointerWindState } from '../cursor/MagicCursorTrail';
 import { SkyAurora } from './SkyAurora';
-import { GiftObject, WinterStage } from './WinterStage';
+import { WinterStage } from './WinterStage';
 import { ChristmasTree, OrnamentRecord } from './ChristmasTree';
 import { SnowSystem } from './SnowSystem';
 
@@ -16,7 +16,6 @@ export interface SceneCallbacks {
   onFirstRender?: () => void;
   onOrnamentClick?: (record: OrnamentRecord) => void;
   onStarClick?: () => void;
-  onGiftClick?: (gift: GiftObject) => void;
   onUserInteract?: () => void;
   getAudioEnergy?: () => { bass: number; mid: number; high: number; overall: number };
   getPointerWind?: () => PointerWindState;
@@ -41,6 +40,12 @@ export class ChristmasScene {
 
   private readonly raycaster = new THREE.Raycaster();
   private readonly pointerNdc = new THREE.Vector2();
+  private readonly pointerPlane = new THREE.Plane();
+  private readonly pointerPlaneNormal = new THREE.Vector3();
+  private readonly pointerPlaneTarget = new THREE.Vector3(0, 3.6, 0);
+  private readonly pointerWorld3D = new THREE.Vector3();
+  private pointerInsideCanvas = false;
+
   private downX = 0;
   private downY = 0;
   private hoveredOrnament: OrnamentRecord | null = null;
@@ -62,6 +67,7 @@ export class ChristmasScene {
   private readonly handlePointerDownBound: (e: PointerEvent) => void;
   private readonly handlePointerMoveBound: (e: PointerEvent) => void;
   private readonly handlePointerUpBound: (e: PointerEvent) => void;
+  private readonly handlePointerLeaveBound: () => void;
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -81,41 +87,35 @@ export class ChristmasScene {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.06;
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMappingExposure = 1.02;
 
     this.scene = new THREE.Scene();
-    this.targetFogColor.set(this.currentTheme.fogColor);
-    this.fog = new THREE.FogExp2(this.currentTheme.fogColor, 0.022);
+    this.targetFogColor.set(this.currentTheme.bgZenith);
+    this.fog = new THREE.FogExp2(this.currentTheme.bgZenith, 0.012);
     this.scene.fog = this.fog;
 
-    // Environment reflections for blown-glass baubles and satin ribbons
+    // Reflections for suspended optical glass & metallic orbs
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     this.scene.environment = envTex;
-    this.scene.environmentIntensity = 0.55;
+    this.scene.environmentIntensity = 0.85;
     pmrem.dispose();
 
-    this.camera = new THREE.PerspectiveCamera(
-      window.innerWidth / Math.max(1, window.innerHeight) < 0.75 ? 50 : 44,
-      window.innerWidth / Math.max(1, window.innerHeight),
-      0.1,
-      160
-    );
-    this.camera.position.set(0.4, 4.4, 15.8);
+    const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+    this.camera = new THREE.PerspectiveCamera(aspect < 0.75 ? 50 : 44, aspect, 0.1, 160);
+    this.camera.position.set(0.3, 4.3, 15.6);
 
     this.controls = new OrbitControls(this.camera, this.canvas);
-    this.controls.target.set(0, 3.75, 0);
+    this.controls.target.set(0, 3.65, 0);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.055;
     this.controls.enablePan = false;
-    this.controls.minDistance = 4.8;
-    this.controls.maxDistance = 18.5;
+    this.controls.minDistance = 5.2;
+    this.controls.maxDistance = 19.0;
     this.controls.minPolarAngle = Math.PI * 0.16;
     this.controls.maxPolarAngle = Math.PI * 0.505;
     this.controls.autoRotate = true;
-    this.controls.autoRotateSpeed = 0.45;
+    this.controls.autoRotateSpeed = 0.38;
     this.controls.update();
 
     this.controls.addEventListener('start', () => {
@@ -125,41 +125,33 @@ export class ChristmasScene {
       this.callbacks.onUserInteract?.();
     });
 
-    // Lighting
-    const hemi = new THREE.HemisphereLight('#bfd9ff', '#162138', 0.48);
+    // Subtle studio rim lighting for optical orbs
+    const hemi = new THREE.HemisphereLight('#c8dcff', '#070a14', 0.45);
     this.scene.add(hemi);
 
-    const moonLight = new THREE.DirectionalLight('#dbeafe', 1.05);
-    moonLight.position.set(-7.5, 13, 9);
-    moonLight.castShadow = true;
-    moonLight.shadow.mapSize.set(1024, 1024);
-    moonLight.shadow.camera.near = 2;
-    moonLight.shadow.camera.far = 32;
-    const d = 6.5;
-    moonLight.shadow.camera.left = -d;
-    moonLight.shadow.camera.right = d;
-    moonLight.shadow.camera.top = d;
-    moonLight.shadow.camera.bottom = -d;
-    this.scene.add(moonLight);
+    const keyLight = new THREE.DirectionalLight('#ffffff', 1.15);
+    keyLight.position.set(-7, 11, 8);
+    this.scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight('#ffd18b', 0.72);
-    rimLight.position.set(8, 7, -8);
+    const rimLight = new THREE.DirectionalLight('#7cc2ff', 0.85);
+    rimLight.position.set(8, 6, -8);
     this.scene.add(rimLight);
 
     // Subsystems
     this.skyAurora = new SkyAurora();
     this.skyAurora.setThemeColors(
-      this.currentTheme.skyZenith,
-      this.currentTheme.skyMid,
-      this.currentTheme.skyHorizon,
-      this.currentTheme.auroraPrimary,
-      this.currentTheme.auroraSecondary,
-      this.currentTheme.auroraAccent,
-      this.currentTheme.coreGlowColor
+      this.currentTheme.bgZenith,
+      this.currentTheme.bgHorizon,
+      this.currentTheme.auraColor
     );
     this.scene.add(this.skyAurora.group);
 
     this.stage = new WinterStage();
+    this.stage.setThemeColors(
+      this.currentTheme.bgZenith,
+      this.currentTheme.floorRippleColor,
+      this.currentTheme.particleAccent
+    );
     this.scene.add(this.stage.group);
 
     this.tree = new ChristmasTree(this.currentTheme);
@@ -168,14 +160,14 @@ export class ChristmasScene {
     this.snow = new SnowSystem();
     this.scene.add(this.snow.group);
 
-    // Post-processing
+    // Calibrated optical post-processing
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.bloomPass = new UnrealBloomPass(
       new THREE.Vector2(window.innerWidth, window.innerHeight),
-      0.5,
-      0.48,
-      0.94
+      0.36,
+      0.42,
+      0.9
     );
     this.composer.addPass(this.bloomPass);
     this.composer.addPass(new OutputPass());
@@ -185,11 +177,15 @@ export class ChristmasScene {
     this.handlePointerDownBound = (e) => this.onPointerDown(e);
     this.handlePointerMoveBound = (e) => this.onPointerMove(e);
     this.handlePointerUpBound = (e) => this.onPointerUp(e);
+    this.handlePointerLeaveBound = () => {
+      this.pointerInsideCanvas = false;
+    };
 
     window.addEventListener('resize', this.handleResizeBound);
     this.canvas.addEventListener('pointerdown', this.handlePointerDownBound);
     this.canvas.addEventListener('pointermove', this.handlePointerMoveBound);
     this.canvas.addEventListener('pointerup', this.handlePointerUpBound);
+    this.canvas.addEventListener('pointerleave', this.handlePointerLeaveBound);
 
     this.lastTime = performance.now();
     this.animate(this.lastTime);
@@ -198,35 +194,25 @@ export class ChristmasScene {
   public setTheme(themeId: ThemeId): void {
     const theme = THEMES[themeId];
     this.currentTheme = theme;
-    this.targetFogColor.set(theme.fogColor);
+    this.targetFogColor.set(theme.bgZenith);
     this.tree.setTheme(theme);
-    this.skyAurora.setThemeColors(
-      theme.skyZenith,
-      theme.skyMid,
-      theme.skyHorizon,
-      theme.auroraPrimary,
-      theme.auroraSecondary,
-      theme.auroraAccent,
-      theme.coreGlowColor
-    );
+    this.skyAurora.setThemeColors(theme.bgZenith, theme.bgHorizon, theme.auraColor);
+    this.stage.setThemeColors(theme.bgZenith, theme.floorRippleColor, theme.particleAccent);
   }
 
-  public setLightPattern(pattern: LightPatternId): void {
-    this.tree.setLightPattern(pattern);
+  public setDispersed(dispersed: boolean): void {
+    this.tree.setDispersed(dispersed);
+    this.stage.triggerRipple(0, 0);
   }
 
-  public setAutoRotate(enabled: boolean): void {
-    this.autoRotateWanted = enabled;
-    this.controls.autoRotate = enabled;
-  }
-
-  public triggerSnowGust(): void {
-    this.snow.triggerGust();
+  public isDispersed(): boolean {
+    return this.tree.isDispersed();
   }
 
   public triggerStarFinale(): void {
     this.tree.triggerStarFinale();
-    this.skyAurora.pulseAurora(1.1);
+    this.skyAurora.pulseAtmosphere(1.0);
+    this.stage.triggerRipple(0, 0);
   }
 
   public attachWishInstant(wish: WishItem): OrnamentRecord | null {
@@ -234,11 +220,10 @@ export class ChristmasScene {
   }
 
   public launchWishOrnament(wish: WishItem, onLanded?: () => void): void {
-    this.tree.launchWishOrnament(wish, onLanded);
-  }
-
-  public getWishOrnament(wishId: string): OrnamentRecord | undefined {
-    return this.tree.getWishOrnament(wishId);
+    this.tree.launchWishOrnament(wish, () => {
+      this.stage.triggerRipple(0, 0);
+      onLanded?.();
+    });
   }
 
   public captureFrameDataUrl(): string {
@@ -253,6 +238,7 @@ export class ChristmasScene {
     this.canvas.removeEventListener('pointerdown', this.handlePointerDownBound);
     this.canvas.removeEventListener('pointermove', this.handlePointerMoveBound);
     this.canvas.removeEventListener('pointerup', this.handlePointerUpBound);
+    this.canvas.removeEventListener('pointerleave', this.handlePointerLeaveBound);
     this.controls.dispose();
     this.composer.dispose();
     this.renderer.dispose();
@@ -276,7 +262,11 @@ export class ChristmasScene {
   }
 
   private onPointerMove(e: PointerEvent): void {
-    const hit = this.raycastInteractive(e.clientX, e.clientY);
+    this.pointerInsideCanvas = true;
+    this.pointerNdc.x = (e.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
+    this.pointerNdc.y = -((e.clientY / Math.max(1, window.innerHeight)) * 2 - 1);
+
+    const hit = this.raycastInteractive();
     if (hit) {
       this.canvas.style.cursor = 'pointer';
       if (hit.object.userData.interactiveType === 'ornament') {
@@ -284,7 +274,7 @@ export class ChristmasScene {
         rec.hoverAmount = 1;
         if (this.hoveredOrnament !== rec) {
           this.hoveredOrnament = rec;
-          this.tree.nudgeOrnament(rec, 0.55);
+          this.tree.nudgeOrnament(rec, 0.5);
         }
       }
     } else {
@@ -295,9 +285,11 @@ export class ChristmasScene {
 
   private onPointerUp(e: PointerEvent): void {
     const dist = Math.hypot(e.clientX - this.downX, e.clientY - this.downY);
-    if (dist > 6) return; // orbit drag, not click
+    if (dist > 6) return;
 
-    const hit = this.raycastInteractive(e.clientX, e.clientY);
+    this.pointerNdc.x = (e.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
+    this.pointerNdc.y = -((e.clientY / Math.max(1, window.innerHeight)) * 2 - 1);
+    const hit = this.raycastInteractive();
     if (!hit) return;
 
     this.callbacks.onUserInteract?.();
@@ -308,34 +300,34 @@ export class ChristmasScene {
       this.callbacks.onStarClick?.();
     } else if (kind === 'ornament') {
       const rec = hit.object.userData.ornamentRef as OrnamentRecord;
-      this.tree.nudgeOrnament(rec, 1.8);
+      this.tree.nudgeOrnament(rec, 1.5);
       const wp = rec.bodyMesh.getWorldPosition(new THREE.Vector3());
-      this.tree.emitBurst(wp, 26, [
+      this.tree.emitBurst(wp, 24, [
         '#' + rec.material.color.getHexString(),
         '#ffffff',
-        '#ffe394',
+        this.currentTheme.particleAccent,
       ]);
+      this.stage.triggerRipple(wp.x, wp.z);
       this.callbacks.onOrnamentClick?.(rec);
-    } else if (kind === 'gift') {
-      const gift = hit.object.userData.giftRef as GiftObject;
-      const burstPos = this.stage.bounceGift(gift);
-      this.tree.emitBurst(burstPos, 28, ['#f6c86e', '#ffffff', '#ff6b6b']);
-      this.callbacks.onGiftClick?.(gift);
     }
   }
 
-  private raycastInteractive(clientX: number, clientY: number): THREE.Intersection | null {
-    this.pointerNdc.x = (clientX / Math.max(1, window.innerWidth)) * 2 - 1;
-    this.pointerNdc.y = -((clientY / Math.max(1, window.innerHeight)) * 2 - 1);
+  private raycastInteractive(): THREE.Intersection | null {
     this.raycaster.setFromCamera(this.pointerNdc, this.camera);
-
-    const targets = [
-      ...this.tree.starHitTargets,
-      ...this.tree.ornamentHitTargets,
-      ...this.stage.giftHitTargets,
-    ];
+    const targets = [...this.tree.starHitTargets, ...this.tree.ornamentHitTargets];
     const hits = this.raycaster.intersectObjects(targets, false);
     return hits.length > 0 ? hits[0] : null;
+  }
+
+  private updatePointerWorld3D(): void {
+    if (!this.pointerInsideCanvas) return;
+    this.camera.getWorldDirection(this.pointerPlaneNormal).negate();
+    this.pointerPlane.setFromNormalAndCoplanarPoint(
+      this.pointerPlaneNormal,
+      this.pointerPlaneTarget
+    );
+    this.raycaster.setFromCamera(this.pointerNdc, this.camera);
+    this.raycaster.ray.intersectPlane(this.pointerPlane, this.pointerWorld3D);
   }
 
   private animate = (now: number): void => {
@@ -346,21 +338,19 @@ export class ChristmasScene {
     this.lastTime = now;
     this.elapsed += dt;
 
-    // Gentle non-blocking intro glide
     if (this.introActive) {
       this.introProgress = Math.min(1, this.introProgress + dt / 1.55);
       const ease = 1 - Math.pow(1 - this.introProgress, 3);
       const isNarrow = window.innerWidth < 640;
       const targetZ = isNarrow ? 14.6 : 12.6;
-      const targetY = isNarrow ? 4.3 : 4.35;
-      this.camera.position.z = THREE.MathUtils.lerp(15.8, targetZ, ease);
-      this.camera.position.y = THREE.MathUtils.lerp(4.4, targetY, ease);
+      const targetY = isNarrow ? 4.2 : 4.2;
+      this.camera.position.z = THREE.MathUtils.lerp(15.6, targetZ, ease);
+      this.camera.position.y = THREE.MathUtils.lerp(4.3, targetY, ease);
       if (this.introProgress >= 1) {
         this.introActive = false;
       }
     }
 
-    // Resume auto-rotate smoothly after 5.5s idle
     if (
       this.autoRotateWanted &&
       !this.controls.autoRotate &&
@@ -370,6 +360,7 @@ export class ChristmasScene {
     }
 
     this.controls.update();
+    this.updatePointerWorld3D();
 
     const audio = this.callbacks.getAudioEnergy?.() ?? {
       bass: 0,
@@ -387,8 +378,15 @@ export class ChristmasScene {
 
     this.fog.color.lerp(this.targetFogColor, Math.min(1, dt * 2.5));
     this.skyAurora.update(this.elapsed, dt, audio.overall);
-    this.stage.update(this.elapsed, dt);
-    this.tree.update(this.elapsed, dt, audio, pointerWind);
+    this.stage.update(this.elapsed, dt, audio.overall);
+    this.tree.update(
+      this.elapsed,
+      dt,
+      audio,
+      this.pointerWorld3D,
+      this.pointerInsideCanvas,
+      this.camera.position
+    );
     this.snow.update(this.elapsed, dt, pointerWind);
 
     this.composer.render();

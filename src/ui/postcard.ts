@@ -18,7 +18,6 @@ export async function exportHolidayPostcard(
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
-  // Cover-fit 3D snapshot
   const imgAspect = img.width / Math.max(1, img.height);
   const targetAspect = w / h;
   let drawW = w;
@@ -35,42 +34,42 @@ export async function exportHolidayPostcard(
   }
   ctx.drawImage(img, offsetX, offsetY, drawW, drawH);
 
-  // Subtle bottom editorial scrim
-  const scrim = ctx.createLinearGradient(0, h * 0.58, 0, h);
-  scrim.addColorStop(0, 'rgba(4, 8, 20, 0)');
-  scrim.addColorStop(1, 'rgba(4, 8, 20, 0.78)');
+  // Subtle editorial vignette scrim
+  const scrim = ctx.createLinearGradient(0, h * 0.62, 0, h);
+  scrim.addColorStop(0, 'rgba(2, 3, 7, 0)');
+  scrim.addColorStop(1, 'rgba(2, 3, 7, 0.82)');
   ctx.fillStyle = scrim;
   ctx.fillRect(0, 0, w, h);
 
-  // Champagne-gold hairline frame
-  ctx.strokeStyle = 'rgba(246, 200, 110, 0.45)';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(32, 32, w - 64, h - 64);
+  // Gallery hairline border
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(36, 36, w - 72, h - 72);
 
-  // Top badge
-  ctx.fillStyle = 'rgba(246, 200, 110, 0.9)';
-  ctx.font = '600 18px "Plus Jakarta Sans", sans-serif';
-  ctx.fillText('MERRY CHRISTMAS · 2026', 64, 84);
+  // Top minimal editorial typography
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.56)';
+  ctx.font = '500 14px "Plus Jakarta Sans", sans-serif';
+  ctx.fillText('NOËL · 2026', 68, 84);
 
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
-  ctx.font = '600 46px "Cormorant Garamond", "Noto Serif SC", serif';
-  ctx.fillText('冬夜星愿树', 64, 138);
+  ctx.fillStyle = 'rgba(248, 250, 252, 0.94)';
+  ctx.font = '400 42px "Noto Serif SC", "Cormorant Garamond", serif';
+  ctx.fillText('冬夜星愿', 68, 134);
 
-  // Bottom wish quote or holiday blessing
+  // Bottom quote
   const quote =
-    options.wishText?.trim() || '愿冬夜漫天星光与飞雪，化作你此刻眼底的温柔与晴朗。';
+    options.wishText?.trim() || '愿冬夜的微光与飞雪，化作来年温柔的晴朗与重逢。';
   const author = options.wishAuthor?.trim() || options.themeName;
 
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
-  ctx.font = '500 28px "Noto Serif SC", "Cormorant Garamond", serif';
-  ctx.fillText(`“${quote.slice(0, 48)}${quote.length > 48 ? '…' : ''}”`, 64, h - 98);
+  ctx.fillStyle = 'rgba(248, 250, 252, 0.92)';
+  ctx.font = '400 26px "Noto Serif SC", "Cormorant Garamond", serif';
+  ctx.fillText(`“${quote.slice(0, 48)}${quote.length > 48 ? '…' : ''}”`, 68, h - 98);
 
-  ctx.fillStyle = 'rgba(214, 226, 248, 0.78)';
-  ctx.font = '500 18px "Plus Jakarta Sans", "PingFang SC", sans-serif';
-  ctx.fillText(`— ${author} · ${new Date().toLocaleDateString('zh-CN')}`, 64, h - 58);
+  ctx.fillStyle = 'rgba(203, 213, 225, 0.64)';
+  ctx.font = '400 15px "Plus Jakarta Sans", "PingFang SC", sans-serif';
+  ctx.fillText(`— ${author} · ${new Date().toLocaleDateString('zh-CN')}`, 68, h - 62);
 
   const link = document.createElement('a');
-  link.download = 'christmas-wish-2026.png';
+  link.download = 'noel-lumiere-2026.png';
   link.href = canvas.toDataURL('image/png');
   link.click();
 }

@@ -1,8 +1,7 @@
 import './styles/main.css';
 import { AudioEngine } from './audio/AudioEngine';
 import {
-  LIGHT_PATTERNS,
-  LightPatternId,
+  LEGACY_THEME_MAP,
   THEMES,
   ThemeId,
   WishItem,
@@ -38,8 +37,14 @@ function parseSharedParams(): {
   sharedWish: WishItem | null;
 } {
   const params = new URLSearchParams(window.location.search);
-  const rawTheme = params.get('theme') as ThemeId | null;
-  const themeId: ThemeId = rawTheme && rawTheme in THEMES ? rawTheme : 'nordic-gold';
+  const rawTheme = params.get('theme');
+  let themeId: ThemeId = 'champagne-obsidian';
+  if (rawTheme && rawTheme in THEMES) {
+    themeId = rawTheme as ThemeId;
+  } else if (rawTheme && rawTheme in LEGACY_THEME_MAP) {
+    themeId = LEGACY_THEME_MAP[rawTheme];
+  }
+
   const wishText = params.get('wish')?.trim();
   const wishFrom = params.get('from')?.trim();
 
@@ -50,7 +55,7 @@ function parseSharedParams(): {
         id: 'shared-wish',
         text: wishText.slice(0, 80),
         author: (wishFrom || '远方的朋友').slice(0, 18),
-        color: '#f6c86e',
+        color: '#e6be78',
         style: 'star',
         createdAt: Date.now(),
       },
@@ -71,12 +76,10 @@ function bootstrap(): void {
 
   const { themeId: initialTheme, sharedWish } = parseSharedParams();
   let currentTheme: ThemeId = initialTheme;
-  let patternIdx = 0;
   let trailMode: TrailColorMode = 'azure';
   let latestHighlightWish: WishItem | null = sharedWish;
 
   const savedWishes = loadSavedWishes();
-
   const cursorTrail = new MagicCursorTrail(trailCanvas);
   const audio = new AudioEngine();
 
@@ -91,7 +94,7 @@ function bootstrap(): void {
     },
     onStarClick: () => {
       audio.playStarFinale();
-      hud.showToast('✦ 北极星已点亮，冬夜星瀑为你绽放！');
+      hud.showToast('北极星芒已点亮，光瀑倾泻而下');
     },
     onOrnamentClick: (record) => {
       audio.playOrnamentChime(record.seedIndex);
@@ -99,10 +102,6 @@ function bootstrap(): void {
         latestHighlightWish = record.wish;
         hud.showWishCard(record.wish);
       }
-    },
-    onGiftClick: (gift) => {
-      audio.playGiftPop();
-      hud.showGiftCard(gift.blessing);
     },
     getAudioEnergy: () => {
       const energy = audio.getEnergy();
@@ -112,7 +111,6 @@ function bootstrap(): void {
     getPointerWind: () => cursorTrail.getPointerState(),
   });
 
-  // Restore saved local wishes + shared friend wish onto the tree
   savedWishes.forEach((w) => scene.attachWishInstant(w));
   if (sharedWish) {
     scene.attachWishInstant(sharedWish);
@@ -123,26 +121,21 @@ function bootstrap(): void {
       currentTheme = id;
       scene.setTheme(id);
       if (trailMode === 'theme') {
-        cursorTrail.setColorMode('theme', THEMES[id].fairyColors);
+        cursorTrail.setColorMode('theme', THEMES[id].trailSyncColors);
       }
-      hud.showToast(`已切换主题：${THEMES[id].name}`);
+      hud.showToast(`已切换氛围：${THEMES[id].name}`);
     },
-    onLightPatternCycle: (): LightPatternId => {
-      patternIdx = (patternIdx + 1) % LIGHT_PATTERNS.length;
-      const next = LIGHT_PATTERNS[patternIdx];
-      scene.setLightPattern(next.id);
-      hud.showToast(`灯效编排：${next.label}`);
-      return next.id;
+    onToggleDisperse: () => {
+      const next = !scene.isDispersed();
+      scene.setDispersed(next);
+      audio.playMorphWhoosh();
+      hud.showToast(next ? '光影已散落为冬夜星河' : '星芒重新凝聚为树');
+      return next;
     },
     onTrailModeToggle: (): TrailColorMode => {
       trailMode = trailMode === 'azure' ? 'theme' : 'azure';
-      cursorTrail.setColorMode(trailMode, THEMES[currentTheme].fairyColors);
+      cursorTrail.setColorMode(trailMode, THEMES[currentTheme].trailSyncColors);
       return trailMode;
-    },
-    onSnowGust: () => {
-      audio.playSnowGust();
-      scene.triggerSnowGust();
-      hud.showToast('❄ 阵阵雪风吹过冬夜林间');
     },
     onCapturePostcard: () => {
       const dataUrl = scene.captureFrameDataUrl();
@@ -151,7 +144,7 @@ function bootstrap(): void {
         wishText: latestHighlightWish?.text,
         wishAuthor: latestHighlightWish?.author,
       });
-      hud.showToast('📷 圣诞明信片已生成下载');
+      hud.showToast('节日明信片已生成下载');
     },
     onShareTree: () => {
       const url = new URL(window.location.href);
@@ -164,10 +157,10 @@ function bootstrap(): void {
       if (navigator.clipboard?.writeText) {
         void navigator.clipboard
           .writeText(shareStr)
-          .then(() => hud.showToast('🔗 分享链接已复制，快发给朋友吧！'))
-          .catch(() => hud.showToast('🔗 请复制地址栏链接分享给朋友'));
+          .then(() => hud.showToast('分享链接已复制'))
+          .catch(() => hud.showToast('请复制地址栏链接进行分享'));
       } else {
-        hud.showToast('🔗 请复制地址栏链接分享给朋友');
+        hud.showToast('请复制地址栏链接进行分享');
       }
     },
     onSubmitWish: (draft) => {
@@ -180,9 +173,14 @@ function bootstrap(): void {
       saveWishes(savedWishes);
       latestHighlightWish = newWish;
 
+      if (scene.isDispersed()) {
+        scene.setDispersed(false);
+        hud.syncDisperseState(false);
+      }
+
       audio.playWishLaunch();
       scene.launchWishOrnament(newWish, () => {
-        hud.showToast('✦ 你的心愿已成功点亮并挂上圣诞树！');
+        hud.showToast('星愿已点亮并悬浮于枝头');
       });
     },
   });
@@ -190,7 +188,7 @@ function bootstrap(): void {
   if (sharedWish) {
     window.setTimeout(() => {
       hud.showWishCard(sharedWish);
-    }, 1100);
+    }, 1400);
   }
 }
 
