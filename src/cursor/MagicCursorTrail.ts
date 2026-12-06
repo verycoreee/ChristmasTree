@@ -166,9 +166,9 @@ export class MagicCursorTrail {
 
   private buildSprites(palette: PaletteSpec): void {
     this.sprites = [
-      this.createOrbSprite(palette.inner, palette.mid, palette.outer, 0.96, 0.68),
-      this.createOrbSprite('#ffffff', palette.mid, palette.outer, 0.9, 0.48),
-      this.createOrbSprite(palette.mid, palette.outer, palette.outer, 0.84, 0.32),
+      this.createOrbSprite(palette.inner, palette.mid, palette.outer, 0.98, 0.88),
+      this.createOrbSprite('#e8f7ff', palette.mid, palette.outer, 0.94, 0.78),
+      this.createOrbSprite(palette.mid, palette.outer, '#1646d6', 0.92, 0.65),
       this.createSparkleSprite('#ffffff', palette.sparkle),
     ];
   }
@@ -188,9 +188,9 @@ export class MagicCursorTrail {
     const half = size / 2;
     const grad = gctx.createRadialGradient(half, half, 0, half, half, half);
     grad.addColorStop(0, this.withAlpha(c0, coreAlpha));
-    grad.addColorStop(0.24, this.withAlpha(c1, midAlpha));
-    grad.addColorStop(0.58, this.withAlpha(c2, 0.2));
-    grad.addColorStop(0.85, this.withAlpha(c2, 0.04));
+    grad.addColorStop(0.32, this.withAlpha(c1, midAlpha));
+    grad.addColorStop(0.68, this.withAlpha(c2, 0.42));
+    grad.addColorStop(0.9, this.withAlpha(c2, 0.1));
     grad.addColorStop(1, 'rgba(0,0,0,0)');
     gctx.fillStyle = grad;
     gctx.fillRect(0, 0, size, size);
@@ -358,7 +358,6 @@ export class MagicCursorTrail {
     if (this.particles.length === 0) return;
 
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
 
     const damping = Math.pow(0.94, dtFactor);
     let writeIdx = 0;
@@ -375,11 +374,14 @@ export class MagicCursorTrail {
       p.rotation += p.vr * dtFactor;
 
       const t = p.life / p.maxLife;
-      const alpha = Math.pow(1 - t, 1.38);
-      const scale = 1 - t * 0.64;
+      const alpha = Math.pow(1 - t, 1.32);
+      const scale = 1 - t * 0.62;
       const r = p.radius * scale;
       const sprite = this.sprites[p.spriteIdx];
 
+      // Vivid cobalt/azure orbs use source-over (pops cleanly on BOTH dark sky AND bright snow, like the reference video!);
+      // crisp white-cyan star glints use additive glow!
+      ctx.globalCompositeOperation = p.spriteIdx === 3 ? 'lighter' : 'source-over';
       ctx.globalAlpha = alpha;
       if (p.spriteIdx === 3 && p.rotation !== 0) {
         ctx.save();
