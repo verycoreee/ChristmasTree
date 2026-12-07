@@ -61,10 +61,13 @@ export interface TownGameSceneCallbacks {
   onGiftShopDraw?: () => void;
   onBaseGiftOpen?: () => void;
   onSnowballPop?: () => void;
-  onLampToggle?: (info: { modeName: string }) => void;
+  onFloatingToyPoke?: (info: { label: string; noteIndex: number }) => void;
+  onHeroTap?: () => void;
+  onLampToggle?: (info: { modeName: string; coloredCount: number }) => void;
   onBakeryTreat?: () => void;
   onTrainInteract?: (spawnedShard: boolean) => void;
   onStarClick?: () => void;
+  onOverviewReset?: () => void;
   onFootstep?: () => void;
   onJump?: () => void;
   isGameplayInputBlocked?: () => boolean;
@@ -135,7 +138,7 @@ export class TownGameScene {
   // Proximity & timers
   private currentProximity: ProximityPrompt | null = null;
   private trainShardTimer: number | null = null;
-  private magicFloatActive = false;
+  private magicFloatActive = true;
   private lastSurpriseOrigin = new THREE.Vector3(0, 1.35, 2.5);
   private lastHoverActive = false;
 
@@ -272,6 +275,7 @@ export class TownGameScene {
     window.addEventListener('keyup', this.handleKeyUp);
     window.addEventListener('blur', this.handleWindowBlur);
     this.canvas.addEventListener('pointerdown', this.handlePointerDown);
+    this.canvas.addEventListener('dblclick', this.handleDoubleClick);
     window.addEventListener('pointermove', this.handlePointerMove);
     window.addEventListener('pointerup', this.handlePointerUp);
 
@@ -387,17 +391,19 @@ export class TownGameScene {
     this.magicFloatActive = !this.magicFloatActive;
     this.townIsland.setMagicFloat(this.magicFloatActive);
     this.wonderTree.setMagicFloat(this.magicFloatActive);
+    this.cottages.setMagicFloat(this.magicFloatActive);
+    this.townNpcs.setMagicFloat(this.magicFloatActive);
     this.atmosphere.setMagicFloat(this.magicFloatActive);
-    this.hero.setLowGravity(this.magicFloatActive);
+    this.hero.setMagicFloat(this.magicFloatActive);
 
     if (this.magicFloatActive) {
       this.atmosphere.emitSparkles(
-        new THREE.Vector3(0, 3.0, 0),
-        68,
+        new THREE.Vector3(0, 3.2, 0),
+        76,
         ['#72d6ff', '#ffe694', '#ff7fb8', '#ffffff'],
-        1.55
+        1.6
       );
-      this.atmosphere.emitHeartStarBurst(new THREE.Vector3(0, 2.4, 2.4), 10);
+      this.atmosphere.emitHeartStarBurst(new THREE.Vector3(0, 2.8, 2.4), 12);
     } else {
       this.atmosphere.emitSparkles(
         new THREE.Vector3(0, 1.2, 1.8),
@@ -412,6 +418,24 @@ export class TownGameScene {
 
   public isMagicFloatActive(): boolean {
     return this.magicFloatActive;
+  }
+
+  public toggleAutoRotate(): boolean {
+    const next = !this.cameraDirector.isAutoRotateEnabled();
+    this.cameraDirector.setAutoRotateEnabled(next);
+    return next;
+  }
+
+  public isAutoRotateEnabled(): boolean {
+    return this.cameraDirector.isAutoRotateEnabled();
+  }
+
+  public resetOverview(): void {
+    this.cameraDirector.resetOverview();
+  }
+
+  public summonTrainBoost(): void {
+    this.interactWithTrain();
   }
 
   public focusPreset(key: keyof typeof CAMERA_PRESETS): void {
@@ -494,6 +518,7 @@ export class TownGameScene {
     window.removeEventListener('keyup', this.handleKeyUp);
     window.removeEventListener('blur', this.handleWindowBlur);
     this.canvas.removeEventListener('pointerdown', this.handlePointerDown);
+    this.canvas.removeEventListener('dblclick', this.handleDoubleClick);
     window.removeEventListener('pointermove', this.handlePointerMove);
     window.removeEventListener('pointerup', this.handlePointerUp);
 
@@ -757,9 +782,11 @@ export class TownGameScene {
       }
     }
 
-    // Priority 2: Primary interactive props & NPCs (closest wins)
+    // Priority 2: Primary interactive props, floating sky-toys, hero & NPCs (closest wins)
     const primaryTargets: THREE.Object3D[] = [
+      ...this.townIsland.floatingToyHitTargets,
       ...this.townNpcs.npcHitTargets,
+      ...this.hero.heroHitTargets,
       ...this.cottages.bellHitTargets,
       ...this.townIsland.baubleHitTargets,
       ...this.townIsland.appleHitTargets,
@@ -777,6 +804,14 @@ export class TownGameScene {
       const hitObj = primaryHits[0].object;
       const kind = hitObj.userData.interactiveType as string | undefined;
 
+      if (kind === 'floating-toy') {
+        this.interactWithFloatingToy(hitObj);
+        return;
+      }
+      if (kind === 'hero') {
+        this.interactWithHero();
+        return;
+      }
       if (kind === 'npc' && hitObj.userData.npcId) {
         this.interactWithNpc(hitObj.userData.npcId as NpcId);
         return;
@@ -903,9 +938,9 @@ export class TownGameScene {
       accentColor: def.accentColor,
     };
 
-    if (id === 'bunny' && this.getCameraMode() !== 'train') {
-      dialog.actionLabel = '坐上高空小火车';
-      dialog.onAction = () => this.setCameraMode('train');
+    if (id === 'bunny') {
+      dialog.actionLabel = '吹响列车金笛加速';
+      dialog.onAction = () => this.summonTrainBoost();
     } else if (id === 'owl') {
       dialog.actionLabel = '尝一口现烤圣诞点心';
       dialog.onAction = () => this.callbacks.onBakeryTreat?.();
@@ -951,7 +986,25 @@ export class TownGameScene {
     const res = this.townIsland.cycleLampColor(targetObj);
     if (!res) return;
     this.atmosphere.emitSparkles(res.worldPos, 28, [res.hex, '#ffffff', '#ffe894'], 0.95);
-    this.callbacks.onLampToggle?.({ modeName: res.modeName });
+    this.callbacks.onLampToggle?.({
+      modeName: res.modeName,
+      coloredCount: this.townIsland.getColoredLampCount(),
+    });
+  }
+
+  private interactWithFloatingToy(targetObj: THREE.Object3D): void {
+    const res = this.townIsland.pokeFloatingToy(targetObj);
+    if (!res) return;
+    this.atmosphere.emitSparkles(res.worldPos, 30, [res.accentHex, '#ffe694', '#ffffff'], 1.15);
+    this.atmosphere.emitHeartStarBurst(res.worldPos, 7);
+    this.callbacks.onFloatingToyPoke?.({ label: res.label, noteIndex: res.noteIndex });
+  }
+
+  private interactWithHero(): void {
+    const burstPos = this.hero.triggerFlipCelebrate();
+    this.atmosphere.emitHeartStarBurst(burstPos, 12);
+    this.atmosphere.emitSparkles(burstPos, 34, ['#ffe694', '#ff7fb8', '#72d6ff', '#ffffff'], 1.15);
+    this.callbacks.onHeroTap?.();
   }
 
   private interactWithBaseGift(targetObj: THREE.Object3D): void {
@@ -1003,21 +1056,11 @@ export class TownGameScene {
   private interactWithTrain(): void {
     const locoPos = this.skyTrain.triggerWhistleBoost();
     const sparkleOrigin = locoPos.clone().add(new THREE.Vector3(0, 1.05, 0));
-    this.atmosphere.emitSparkles(sparkleOrigin, 40, ['#ffe38a', '#ff5a6a', '#ffffff'], 1.22);
+    this.atmosphere.emitSparkles(sparkleOrigin, 48, ['#ffe38a', '#ff5a6a', '#68d4ff', '#ffffff'], 1.3);
+    this.atmosphere.emitHeartStarBurst(sparkleOrigin, 8);
     const spawned = this.questSystem.spawnShard('shard-train', sparkleOrigin);
 
     this.callbacks.onTrainInteract?.(spawned);
-
-    if (this.getCameraMode() !== 'train') {
-      this.callbacks.onDialogOpen?.({
-        speaker: '高空圣诞小火车',
-        role: 'EXPRESS VIADUCT',
-        text: '呜呜——红金蒸汽小火车正载着圣诞树与满车礼盒绕岛巡游！要坐上驾驶室视角一起环游小镇吗？',
-        accentColor: '#e25b65',
-        actionLabel: '坐上高空小火车',
-        onAction: () => this.setCameraMode('train'),
-      });
-    }
   }
 
   private interactWithStar(): void {
@@ -1041,31 +1084,38 @@ export class TownGameScene {
 
   private interactWithCottage(cottageId: string): void {
     if (cottageId === 'owlBakery') {
+      this.cottages.boostChimneySmoke();
+      this.atmosphere.emitSparkles(
+        new THREE.Vector3(LANDMARKS.owlBakery.x - 0.8, 3.6, LANDMARKS.owlBakery.z - 0.2),
+        28,
+        ['#ffe6a8', '#ffb85c', '#ffffff'],
+        1.0
+      );
       this.cameraDirector.focusDioramaTarget(CAMERA_PRESETS.owlBakery);
       this.callbacks.onDialogOpen?.({
         speaker: '猫头鹰姜饼烘焙屋',
         role: 'OWL BAKERY',
-        text: '屋顶烟囱冒着温暖白烟，橱窗里飘出肉桂与姜饼香气。屋顶正站着戴礼帽的猫头鹰镇长，点击他聊聊吧！',
+        text: '暖炉烟囱噗噗冒出加倍白烟，橱窗飘出肉桂与姜饼香气！要立刻尝一份刚出炉的圣诞点心吗？',
         accentColor: '#f5be5b',
-        actionLabel: '与猫头鹰镇长对话',
-        onAction: () => this.interactWithNpc('owl'),
+        actionLabel: '尝一口现烤圣诞点心',
+        onAction: () => this.callbacks.onBakeryTreat?.(),
       });
     } else if (cottageId === 'bunnyTerrace') {
       this.cameraDirector.focusDioramaTarget(CAMERA_PRESETS.bunnyTerrace);
       this.callbacks.onDialogOpen?.({
         speaker: '小兔露台与拱门车站',
         role: 'BUNNY TERRACE',
-        text: '金色高架铁路从树屋拱门中缓缓穿过，露台上的眨眼小兔正挥手向每一班驶过的列车问好。',
+        text: '金色高架铁路从树屋拱门中缓缓穿过，失重漂浮的小兔正挥手向每一班驶过的列车问好。',
         accentColor: '#f48fb1',
-        actionLabel: '与露台小兔打招呼',
-        onAction: () => this.interactWithNpc('bunny'),
+        actionLabel: '吹响列车金笛加速',
+        onAction: () => this.summonTrainBoost(),
       });
     } else if (cottageId === 'giftShop') {
       this.cameraDirector.focusDioramaTarget(CAMERA_PRESETS.bellTurret);
       this.callbacks.onDialogOpen?.({
         speaker: '圣诞礼盒小屋',
         role: 'GIFT SHOP',
-        text: '屋顶系着大大的红漆蝴蝶结，门前堆满闪亮的圣诞礼盒，快摇一摇抽一份神秘圣诞盲盒吧！',
+        text: '屋顶系着大大的红漆蝴蝶结，门前漂浮着一团闪亮的圣诞礼盒，快摇一摇抽一份神秘盲盒吧！',
         accentColor: '#e25b65',
         actionLabel: '摇盒拆圣诞盲盒',
         onAction: () => this.callbacks.onGiftShopDraw?.(),
@@ -1166,6 +1216,7 @@ export class TownGameScene {
     // Throttled hover cursor & contextual floating tooltip feedback (inspired by tactile 3D diorama polish)
     const now = performance.now();
     if (this.isPointerDownOnCanvas || this.callbacks.isGameplayInputBlocked?.()) {
+      this.townIsland.setHoveredTarget(null);
       if (this.lastHoverActive) {
         this.lastHoverActive = false;
         this.callbacks.onHoverHint?.(null);
@@ -1174,6 +1225,7 @@ export class TownGameScene {
     }
 
     if (e.target !== this.canvas) {
+      this.townIsland.setHoveredTarget(null);
       if (this.lastHoverActive) {
         this.lastHoverActive = false;
         this.callbacks.onHoverHint?.(null);
@@ -1187,7 +1239,9 @@ export class TownGameScene {
       this.raycaster.setFromCamera(this.pointerNdc, this.camera);
       const hoverTargets: THREE.Object3D[] = [
         ...this.questSystem.shardHitTargets,
+        ...this.townIsland.floatingToyHitTargets,
         ...this.townNpcs.npcHitTargets,
+        ...this.hero.heroHitTargets,
         ...this.cottages.bellHitTargets,
         ...this.townIsland.baubleHitTargets,
         ...this.townIsland.appleHitTargets,
@@ -1199,11 +1253,12 @@ export class TownGameScene {
         ...this.wonderTree.wishHitTargets,
         ...this.wonderTree.baseGiftHitTargets,
         ...this.wonderTree.treeBodyHitTargets,
-        ...(mode === 'diorama' ? this.cottages.cottageHitTargets : []),
+        ...this.cottages.cottageHitTargets,
       ];
       const hits = this.raycaster.intersectObjects(hoverTargets, true);
       if (hits.length > 0) {
         const hitObj = hits[0].object;
+        this.townIsland.setHoveredTarget(hitObj);
         const hint = this.describeHoverObject(hitObj);
         this.canvas.style.cursor = 'pointer';
         if (hint) {
@@ -1215,7 +1270,8 @@ export class TownGameScene {
           });
         }
       } else {
-        this.canvas.style.cursor = mode === 'play' ? 'default' : 'grab';
+        this.townIsland.setHoveredTarget(null);
+        this.canvas.style.cursor = 'grab';
         if (this.lastHoverActive) {
           this.lastHoverActive = false;
           this.callbacks.onHoverHint?.(null);
@@ -1224,12 +1280,25 @@ export class TownGameScene {
     }
   };
 
+  private readonly handleDoubleClick = (): void => {
+    if (this.callbacks.isGameplayInputBlocked?.()) return;
+    this.resetOverview();
+    this.callbacks.onOverviewReset?.();
+  };
+
   private describeHoverObject(obj: THREE.Object3D): { label: string; accent: string } | null {
     if (obj.userData.shardId) {
       return { label: '点击 · 收集星愿碎片', accent: '#ffe484' };
     }
     const kind = obj.userData.interactiveType as string | undefined;
     switch (kind) {
+      case 'floating-toy': {
+        const lbl = (obj.userData.floatingToyLabel as string | undefined) ?? '漂浮彩蛋';
+        const acc = (obj.userData.floatingToyAccent as string | undefined) ?? '#72d6ff';
+        return { label: `轻戳 · 拨动${lbl}`, accent: acc };
+      }
+      case 'hero':
+        return { label: '轻拍 · 漂浮冬夜小旅人', accent: '#ffe484' };
       case 'npc': {
         const npcId = obj.userData.npcId as NpcId | undefined;
         if (npcId === 'owl') return { label: '轻拍 · 猫头鹰镇长', accent: '#f6c86e' };
@@ -1243,7 +1312,7 @@ export class TownGameScene {
       case 'bauble':
         return { label: '拍一拍 · 弹出神秘礼盒', accent: '#e24655' };
       case 'gift-box':
-        return { label: '点击 · 拆开树下礼盒', accent: '#f6c86e' };
+        return { label: '点击 · 拆开悬浮礼盒', accent: '#f6c86e' };
       case 'snowball':
         return { label: '轻戳 · 炸成星雪爱心', accent: '#ff74a8' };
       case 'lamp':
@@ -1253,7 +1322,7 @@ export class TownGameScene {
       case 'orbital':
         return { label: '点击 · 加速星环洒星光', accent: '#72d6ff' };
       case 'train':
-        return { label: '点击 · 鸣笛登上高空列车', accent: '#e25b65' };
+        return { label: '点击 · 鸣笛让小火车冲刺', accent: '#e25b65' };
       case 'tree-star':
         return { label: '点击 · 点亮烟火盛典', accent: '#ffe484' };
       case 'wish-orb':
@@ -1262,9 +1331,9 @@ export class TownGameScene {
         return { label: '点击 · 在圣诞树下许愿', accent: '#f6c86e' };
       case 'cottage': {
         const cid = obj.userData.cottageId as string | undefined;
-        if (cid === 'owlBakery') return { label: '点击 · 探访猫头鹰烘焙屋', accent: '#f3a659' };
-        if (cid === 'bunnyTerrace') return { label: '点击 · 查看小兔露台车站', accent: '#f48fb1' };
-        if (cid === 'giftShop') return { label: '点击 · 逛逛圣诞礼盒小屋', accent: '#e25b65' };
+        if (cid === 'owlBakery') return { label: '点击 · 催旺烘焙屋暖炉烟囱', accent: '#f3a659' };
+        if (cid === 'bunnyTerrace') return { label: '点击 · 探访小兔露台车站', accent: '#f48fb1' };
+        if (cid === 'giftShop') return { label: '点击 · 摇动圣诞礼盒小屋', accent: '#e25b65' };
         return { label: '点击 · 探索小屋', accent: '#f6c86e' };
       }
       default:

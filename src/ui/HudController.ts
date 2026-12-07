@@ -9,10 +9,8 @@ import { SHARD_DEFINITIONS } from '../config/worldLayout';
 import { TrailColorMode } from '../cursor/MagicCursorTrail';
 import { HoverHintPayload } from '../scene/TownGameScene';
 import {
-  CameraMode,
   DialogPayload,
   OrnamentStyle,
-  ProximityPrompt,
   QuestProgress,
   ShardId,
   TownMoodId,
@@ -20,16 +18,14 @@ import {
 } from '../types/gameContracts';
 
 export interface HudCallbacks {
-  onCameraModeChange: (mode: CameraMode) => void;
   onMoodChange: (id: TownMoodId) => void;
   onTrailModeToggle: () => TrailColorMode;
   onMagicFloatToggle: () => boolean;
+  onAutoRotateToggle: () => boolean;
+  onResetOverview: () => void;
   onCapturePostcard: () => void;
   onShareTown: () => void;
   onSubmitWish: (wish: Omit<WishItem, 'id' | 'createdAt'>) => void;
-  onVirtualMove: (forward: number, right: number) => void;
-  onJump: () => void;
-  onPrimaryInteract: () => void;
   onFocusShardHint?: (shardId: ShardId) => void;
 }
 
@@ -57,6 +53,8 @@ const ICONS = {
   arrowUp: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="m6 11 6-6 6 6"/></svg>`,
   interact: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v4M12 17v4M4.9 7.5l3.5 2M15.6 14.5l3.5 2M4.9 16.5l3.5-2M15.6 9.5l3.5-2"/><circle cx="12" cy="12" r="2.5"/></svg>`,
   magicFloat: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><ellipse cx="12" cy="12" rx="9" ry="3.8" transform="rotate(-24 12 12)"/><path d="M18.5 5.5v2M17.5 6.5h2"/></svg>`,
+  orbit: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>`,
+  resetView: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4"/><circle cx="12" cy="12" r="2.2"/></svg>`,
 };
 
 const SURPRISE_ICONS: Record<SurpriseIconKey, string> = {
@@ -72,11 +70,8 @@ const SURPRISE_ICONS: Record<SurpriseIconKey, string> = {
   star: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2.8 2.65 5.4 5.95.86-4.3 4.2 1.02 5.94L12 16.4l-5.32 2.8 1.02-5.94-4.3-4.2 5.95-.86z"/></svg>`,
 };
 
-const MODE_HINTS: Record<CameraMode, string> = {
-  diorama: '点击圣诞树许愿 · 摘平安果尝鲜 · 拍雪球抽圣诞盲盒 · 拖动旋转小镇',
-  play: 'WASD / 方向键漫步 · Space 跳跃 · E 互动（许愿、摘苹果、抽礼盒、敲钟）',
-  train: '正在乘坐高空圣诞列车 · 移动鼠标自由环顾奇境小镇 · 快捷键 1 返回沙盘',
-};
+const DIORAMA_WHISPER_HINT =
+  '自动奇境失重旋转中 · 戳漂浮彩蛋、点树许愿、摘平安果、拍雪球拆盲盒 · 双击复位全景';
 
 export class HudController {
   private readonly root: HTMLElement;
@@ -89,7 +84,6 @@ export class HudController {
   private questPopoverEl!: HTMLElement;
   private questSummaryEl!: HTMLElement;
   private questListEl!: HTMLElement;
-  private trainBannerEl!: HTMLElement;
 
   private musicLabelEl!: HTMLElement;
   private mp3TrackTitleEl!: HTMLElement;
@@ -98,8 +92,6 @@ export class HudController {
   private musicPlayIconEl!: HTMLElement;
 
   private whisperHintEl!: HTMLElement;
-  private proximityPillEl!: HTMLButtonElement;
-  private proximityLabelEl!: HTMLElement;
 
   private dialogEl!: HTMLElement;
   private dialogIconBadgeEl!: HTMLElement;
@@ -118,36 +110,25 @@ export class HudController {
   private toastEl!: HTMLElement;
   private trailLabelEl!: HTMLElement;
   private magicFloatBtnEl!: HTMLButtonElement;
+  private autoRotateBtnEl!: HTMLButtonElement;
   private hoverPillEl!: HTMLElement;
   private hoverDotEl!: HTMLElement;
   private hoverLabelEl!: HTMLElement;
   private sfxToggleBtn!: HTMLButtonElement;
 
-  private mobileInteractBtnEl!: HTMLButtonElement;
-  private joystickBaseEl!: HTMLElement;
-  private joystickKnobEl!: HTMLElement;
-
   private swatchButtons = new Map<TownMoodId, HTMLButtonElement>();
-  private modeButtons = new Map<CameraMode, HTMLButtonElement>();
   private trackButtons = new Map<string, HTMLButtonElement>();
 
   private currentMood: TownMoodId;
-  private currentMode: CameraMode = 'diorama';
   private selectedWishStyle: OrnamentStyle = 'bauble';
   private selectedWishColor = WISH_COLOR_PRESETS[0].color;
   private activeDialogAction: (() => void) | null = null;
-  private currentProximity: ProximityPrompt | null = null;
 
   private toastTimer: number | null = null;
   private countdownTimer: number | null = null;
   private hintTimer: number | null = null;
   private shardPulseTimer: number | null = null;
   private zenMode = false;
-
-  // Virtual joystick pointer tracking
-  private joyPointerId: number | null = null;
-  private joyCenterX = 0;
-  private joyCenterY = 0;
 
   private readonly handleKeyDownBound: (e: KeyboardEvent) => void;
 
@@ -165,7 +146,8 @@ export class HudController {
 
     this.render();
     this.updateQuestProgress(initialProgress, false);
-    this.setCameraMode('diorama');
+    this.root.classList.add('mode-diorama');
+    this.whisperHintEl.textContent = DIORAMA_WHISPER_HINT;
 
     this.handleKeyDownBound = (e) => this.onKeyDown(e);
     this.bindEvents();
@@ -193,29 +175,6 @@ export class HudController {
     for (let i = 0; i < this.eqBars.length; i++) {
       const h = isPlaying ? Math.round(22 + bars[i] * 78) : 26;
       this.eqBars[i].style.height = `${h}%`;
-    }
-  }
-
-  public setCameraMode(mode: CameraMode): void {
-    this.currentMode = mode;
-    this.root.classList.remove('mode-diorama', 'mode-play', 'mode-train');
-    this.root.classList.add(`mode-${mode}`);
-
-    this.modeButtons.forEach((btn, key) => {
-      const active = key === mode;
-      btn.classList.toggle('is-active', active);
-      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
-    });
-
-    this.trainBannerEl.classList.toggle('is-visible', mode === 'train');
-    this.whisperHintEl.textContent = MODE_HINTS[mode];
-    this.whisperHintEl.classList.remove('is-faded');
-    if (this.hintTimer !== null) clearTimeout(this.hintTimer);
-    this.hintTimer = window.setTimeout(() => this.fadeWhisperHint(), 6200);
-
-    if (mode !== 'play') {
-      this.setProximityPrompt(null);
-      this.resetJoystick();
     }
   }
 
@@ -288,14 +247,6 @@ export class HudController {
     }, true);
   }
 
-  public setProximityPrompt(prompt: ProximityPrompt | null): void {
-    this.currentProximity = prompt;
-    if (prompt) {
-      this.proximityLabelEl.textContent = prompt.label;
-    }
-    this.syncProximityVisibility();
-  }
-
   public setHoverHint(hint: HoverHintPayload | null): void {
     if (!hint || this.isBlockingGameplay() || this.zenMode) {
       this.hoverPillEl.classList.remove('is-visible');
@@ -321,6 +272,11 @@ export class HudController {
   public setMagicFloatVisual(active: boolean): void {
     this.magicFloatBtnEl.classList.toggle('is-magic-active', active);
     this.magicFloatBtnEl.setAttribute('aria-pressed', String(active));
+  }
+
+  public setAutoRotateVisual(active: boolean): void {
+    this.autoRotateBtnEl.classList.toggle('is-magic-active', active);
+    this.autoRotateBtnEl.setAttribute('aria-pressed', String(active));
   }
 
   public showDialog(payload: DialogPayload, keepSurpriseBadge = false): void {
@@ -432,12 +388,6 @@ export class HudController {
           </div>
         </div>
 
-        <div class="train-banner glass-surface" data-el="train-banner" aria-live="polite">
-          <span class="train-banner-icon">${ICONS.train}</span>
-          <span class="train-banner-text">正在乘坐高空圣诞列车 · 移动鼠标环顾</span>
-          <button type="button" class="train-exit-btn" data-action="exit-train">返回沙盘</button>
-        </div>
-
         <div class="utility-cluster">
           <div class="utility-bar glass-surface">
             <button type="button" class="music-toggle-btn" data-action="toggle-music" title="播放或暂停背景音乐">
@@ -501,28 +451,6 @@ export class HudController {
         </div>
       </div>
 
-      <div class="mobile-play-controls hud-hideable" aria-label="触控移动操作">
-        <div class="virtual-joystick glass-surface" data-el="joystick-base">
-          <div class="joystick-ring" aria-hidden="true"></div>
-          <div class="joystick-knob" data-el="joystick-knob"></div>
-        </div>
-        <div class="mobile-action-pad">
-          <button type="button" class="mobile-circle-btn glass-surface" data-action="mobile-interact" data-el="mobile-interact-btn" aria-label="互动">
-            ${ICONS.interact}
-            <span>互动</span>
-          </button>
-          <button type="button" class="mobile-circle-btn glass-surface" data-action="mobile-jump" aria-label="跳跃">
-            ${ICONS.arrowUp}
-            <span>跳</span>
-          </button>
-        </div>
-      </div>
-
-      <button type="button" class="proximity-pill glass-elevated hud-hideable" data-action="trigger-proximity" data-el="proximity-pill" aria-live="polite">
-        <span class="keycap-badge">E</span>
-        <span data-el="proximity-label">互动</span>
-      </button>
-
       <aside class="rpg-dialog glass-elevated hud-hideable" data-el="rpg-dialog" aria-live="polite">
         <div class="rpg-dialog-head">
           <div class="rpg-speaker-wrap">
@@ -564,32 +492,25 @@ export class HudController {
       <div class="hud-bottom-wrap hud-hideable">
         <div class="whisper-hint" data-el="whisper-hint"></div>
 
-        <nav class="bottom-dock glass-surface" aria-label="奇境小镇控制台">
-          <div class="mode-segment" role="group" aria-label="游览视角模式">
-            <button type="button" class="mode-seg-btn is-active" data-mode="diorama" title="微缩沙盘视角 (快捷键 1)">
-              ${ICONS.diorama}
-              <span>微缩沙盘</span>
-            </button>
-            <button type="button" class="mode-seg-btn" data-mode="play" title="第三人称小镇漫步 (快捷键 2)">
-              ${ICONS.walk}
-              <span>小镇漫步</span>
-            </button>
-            <button type="button" class="mode-seg-btn" data-mode="train" title="高空圣诞小火车视角 (快捷键 3)">
-              ${ICONS.train}
-              <span>坐小火车</span>
-            </button>
-          </div>
+        <nav class="bottom-dock glass-surface" aria-label="微缩沙盘控制台">
+          <div class="theme-swatches" data-el="mood-swatches" role="group" aria-label="夜色氛围"></div>
           <span class="hairline-sep" aria-hidden="true"></span>
           <div class="dock-secondary-row">
-            <div class="theme-swatches" data-el="mood-swatches" role="group" aria-label="夜色氛围"></div>
-            <span class="hairline-sep" aria-hidden="true"></span>
+            <button type="button" class="dock-action-btn is-magic-active" data-action="toggle-magic-float" data-el="magic-float-btn" aria-pressed="true" title="开关奇境失重漂浮魔法 (快捷键 G)">
+              ${ICONS.magicFloat}
+              <span>奇境失重</span>
+            </button>
+            <button type="button" class="dock-action-btn is-magic-active" data-action="toggle-auto-rotate" data-el="auto-rotate-btn" aria-pressed="true" title="开关微缩沙盘缓慢自动旋转 (快捷键 R)">
+              ${ICONS.orbit}
+              <span>自动旋转</span>
+            </button>
             <button type="button" class="dock-action-btn" data-action="toggle-trail" title="切换鼠标星尘拖尾配色">
               ${ICONS.trail}
               <span data-el="trail-label">星蓝拖尾</span>
             </button>
-            <button type="button" class="dock-action-btn" data-action="toggle-magic-float" data-el="magic-float-btn" aria-pressed="false" title="开启奇境失重魔法：礼盒雪球浮空、漫步低重力跳跃 (快捷键 G)">
-              ${ICONS.magicFloat}
-              <span>奇境失重</span>
+            <button type="button" class="dock-action-btn" data-action="reset-overview" title="平滑复位全景视角 (快捷键 0 或双击画面)">
+              ${ICONS.resetView}
+              <span>全景</span>
             </button>
           </div>
         </nav>
@@ -660,7 +581,6 @@ export class HudController {
     this.questPopoverEl = this.root.querySelector('[data-el="quest-popover"]')!;
     this.questSummaryEl = this.root.querySelector('[data-el="quest-summary"]')!;
     this.questListEl = this.root.querySelector('[data-el="quest-list"]')!;
-    this.trainBannerEl = this.root.querySelector('[data-el="train-banner"]')!;
 
     this.musicLabelEl = this.root.querySelector('[data-el="music-label"]')!;
     this.mp3TrackTitleEl = this.root.querySelector('[data-el="mp3-track-title"]')!;
@@ -668,8 +588,6 @@ export class HudController {
     this.musicPopoverEl = this.root.querySelector('[data-el="music-popover"]')!;
 
     this.whisperHintEl = this.root.querySelector('[data-el="whisper-hint"]')!;
-    this.proximityPillEl = this.root.querySelector('[data-el="proximity-pill"]')!;
-    this.proximityLabelEl = this.root.querySelector('[data-el="proximity-label"]')!;
 
     this.dialogEl = this.root.querySelector('[data-el="rpg-dialog"]')!;
     this.dialogIconBadgeEl = this.root.querySelector('[data-el="dialog-icon-badge"]')!;
@@ -686,24 +604,12 @@ export class HudController {
     this.toastEl = this.root.querySelector('[data-el="toast"]')!;
     this.trailLabelEl = this.root.querySelector('[data-el="trail-label"]')!;
     this.magicFloatBtnEl = this.root.querySelector('[data-el="magic-float-btn"]')!;
+    this.autoRotateBtnEl = this.root.querySelector('[data-el="auto-rotate-btn"]')!;
     this.hoverPillEl = this.root.querySelector('[data-el="hover-pill"]')!;
     this.hoverDotEl = this.root.querySelector('[data-el="hover-dot"]')!;
     this.hoverLabelEl = this.root.querySelector('[data-el="hover-label"]')!;
     this.sfxToggleBtn = this.root.querySelector('[data-action="toggle-sfx"]')!;
     this.eqBars = Array.from(this.root.querySelectorAll('.eq-bar'));
-
-    this.mobileInteractBtnEl = this.root.querySelector('[data-el="mobile-interact-btn"]')!;
-    this.joystickBaseEl = this.root.querySelector('[data-el="joystick-base"]')!;
-    this.joystickKnobEl = this.root.querySelector('[data-el="joystick-knob"]')!;
-
-    this.root.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((btn) => {
-      const mode = btn.dataset.mode as CameraMode;
-      this.modeButtons.set(mode, btn);
-      btn.addEventListener('click', () => {
-        this.fadeWhisperHint();
-        this.callbacks.onCameraModeChange(mode);
-      });
-    });
 
     const swatchContainer = this.root.querySelector('[data-el="mood-swatches"]')!;
     MOOD_ORDER.forEach((id) => {
@@ -790,9 +696,6 @@ export class HudController {
         case 'close-quest-popover':
           this.questPopoverEl.classList.remove('is-open');
           break;
-        case 'exit-train':
-          this.callbacks.onCameraModeChange('diorama');
-          break;
         case 'toggle-music':
           void this.audio.togglePlay();
           break;
@@ -827,6 +730,14 @@ export class HudController {
           this.setMagicFloatVisual(active);
           break;
         }
+        case 'toggle-auto-rotate': {
+          const active = this.callbacks.onAutoRotateToggle();
+          this.setAutoRotateVisual(active);
+          break;
+        }
+        case 'reset-overview':
+          this.callbacks.onResetOverview();
+          break;
         case 'open-wish-modal':
           this.openWishModal();
           break;
@@ -847,13 +758,6 @@ export class HudController {
           fn?.();
           break;
         }
-        case 'trigger-proximity':
-        case 'mobile-interact':
-          this.callbacks.onPrimaryInteract();
-          break;
-        case 'mobile-jump':
-          this.callbacks.onJump();
-          break;
       }
     });
 
@@ -919,58 +823,10 @@ export class HudController {
     this.wishModalBackdropEl.addEventListener('click', (e) => {
       if (e.target === this.wishModalBackdropEl) {
         this.wishModalBackdropEl.classList.remove('is-open');
-        this.syncProximityVisibility();
       }
     });
 
-    // Virtual Mobile Drag Joystick
-    this.joystickBaseEl.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      this.joyPointerId = e.pointerId;
-      this.joystickBaseEl.setPointerCapture(e.pointerId);
-      const rect = this.joystickBaseEl.getBoundingClientRect();
-      this.joyCenterX = rect.left + rect.width * 0.5;
-      this.joyCenterY = rect.top + rect.height * 0.5;
-      this.updateJoystickFromPointer(e.clientX, e.clientY);
-    });
-
-    this.joystickBaseEl.addEventListener('pointermove', (e) => {
-      if (this.joyPointerId !== e.pointerId) return;
-      e.preventDefault();
-      this.updateJoystickFromPointer(e.clientX, e.clientY);
-    });
-
-    const endJoy = (e: PointerEvent): void => {
-      if (this.joyPointerId !== e.pointerId) return;
-      this.resetJoystick();
-    };
-    this.joystickBaseEl.addEventListener('pointerup', endJoy);
-    this.joystickBaseEl.addEventListener('pointercancel', endJoy);
-
     window.addEventListener('keydown', this.handleKeyDownBound);
-  }
-
-  private updateJoystickFromPointer(clientX: number, clientY: number): void {
-    const maxRadius = 32;
-    let dx = clientX - this.joyCenterX;
-    let dy = clientY - this.joyCenterY;
-    const dist = Math.hypot(dx, dy);
-    if (dist > maxRadius) {
-      dx = (dx / dist) * maxRadius;
-      dy = (dy / dist) * maxRadius;
-    }
-
-    this.joystickKnobEl.style.transform = `translate(${dx}px, ${dy}px)`;
-    const right = dx / maxRadius;
-    const forward = -dy / maxRadius;
-    this.callbacks.onVirtualMove(forward, right);
-  }
-
-  private resetJoystick(): void {
-    this.joyPointerId = null;
-    this.joystickKnobEl.style.transform = 'translate(0px, 0px)';
-    this.callbacks.onVirtualMove(0, 0);
   }
 
   private onKeyDown(e: KeyboardEvent): void {
@@ -978,7 +834,6 @@ export class HudController {
     if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') {
       if (e.key === 'Escape') {
         this.wishModalBackdropEl.classList.remove('is-open');
-        this.syncProximityVisibility();
       }
       return;
     }
@@ -988,12 +843,11 @@ export class HudController {
     } else if (e.key === 'g' || e.key === 'G') {
       const active = this.callbacks.onMagicFloatToggle();
       this.setMagicFloatVisual(active);
-    } else if (e.key === '1') {
-      this.callbacks.onCameraModeChange('diorama');
-    } else if (e.key === '2') {
-      this.callbacks.onCameraModeChange('play');
-    } else if (e.key === '3') {
-      this.callbacks.onCameraModeChange('train');
+    } else if (e.key === 'r' || e.key === 'R') {
+      const active = this.callbacks.onAutoRotateToggle();
+      this.setAutoRotateVisual(active);
+    } else if (e.key === '0') {
+      this.callbacks.onResetOverview();
     } else if (e.key === 'Escape') {
       this.wishModalBackdropEl.classList.remove('is-open');
       this.wishCardEl.classList.remove('is-visible');
@@ -1017,13 +871,7 @@ export class HudController {
   }
 
   private syncProximityVisibility(): void {
-    const obstructed =
-      this.isDialogOpen() ||
-      this.wishCardEl.classList.contains('is-visible') ||
-      this.wishModalBackdropEl.classList.contains('is-open');
-    const show = this.currentMode === 'play' && this.currentProximity !== null && !obstructed;
-    this.proximityPillEl.classList.toggle('is-visible', show);
-    this.mobileInteractBtnEl.classList.toggle('is-highlighted', show);
+    // Pure diorama mode uses direct hover tooltips & click targets
   }
 
   private syncAudioUi(status: AudioStatus): void {

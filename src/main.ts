@@ -12,7 +12,6 @@ import { CAMERA_PRESETS } from './config/worldLayout';
 import { MagicCursorTrail, TrailColorMode } from './cursor/MagicCursorTrail';
 import { TownGameScene } from './scene/TownGameScene';
 import {
-  CameraMode,
   ShardId,
   TownMoodId,
   WishItem,
@@ -22,14 +21,6 @@ import { exportHolidayPostcard } from './ui/postcard';
 
 const STORAGE_WISHES_KEY = 'christmas_town_wishes_v2';
 const LEGACY_WISHES_KEY = 'christmas_tree_wishes_v1';
-
-function getModeToastLabel(mode: CameraMode): string {
-  if (mode === 'diorama') return '已切换至「微缩沙盘」全景视角';
-  if (mode === 'train') return '已登上「高空圣诞小火车」· 移动鼠标环顾小镇';
-  return window.innerWidth <= 720
-    ? '已进入「小镇漫步」· 左侧摇杆移动 · 右侧跳跃或互动'
-    : '已进入「小镇漫步」模式 · WASD 移动 · E 互动';
-}
 
 const SHARD_FOCUS_PRESETS: Record<ShardId, keyof typeof CAMERA_PRESETS> = {
   'shard-plaza': 'dioramaDefault',
@@ -190,8 +181,8 @@ function bootstrap(): void {
     let onAction: (() => void) | undefined;
     if (prize.actionKind === 'draw-again') {
       onAction = () => scene.bounceMysteryBauble();
-    } else if (prize.actionKind === 'ride-train') {
-      onAction = () => scene.setCameraMode('train');
+    } else if (prize.actionKind === 'summon-train') {
+      onAction = () => scene.summonTrainBoost();
     } else if (prize.actionKind === 'open-wish') {
       onAction = () => hud?.openWishModal();
     } else if (prize.actionKind === 'save-postcard') {
@@ -215,19 +206,14 @@ function bootstrap(): void {
     }, delayMs);
   };
 
+  let lampComboCelebrated = false;
+
   scene = new TownGameScene(webglCanvas, currentMood, {
     onFirstRender: () => {
       loadingVeil?.classList.add('is-hidden');
     },
     onUserInteract: () => {
       hud?.fadeWhisperHint();
-    },
-    onModeChange: (mode) => {
-      hud?.setCameraMode(mode);
-      hud?.showToast(getModeToastLabel(mode));
-    },
-    onProximityChange: (prompt) => {
-      hud?.setProximityPrompt(prompt);
     },
     onHoverHint: (hint) => {
       hud?.setHoverHint(hint);
@@ -311,16 +297,38 @@ function bootstrap(): void {
     },
     onBaseGiftOpen: () => {
       audio.playBaubleBoing();
-      hud?.showToast('啪嗒——树下的圣诞礼盒弹开盖子，跳出了一份神秘盲盒！');
+      hud?.showToast('啪嗒——悬浮圣诞礼盒弹开盖子，跳出了一份神秘盲盒！');
       drawMysteryGift(200);
     },
     onSnowballPop: () => {
       audio.playHeartPop();
       hud?.showToast('噗啾——广场雪球炸成满天星雪与漂浮爱心！');
     },
+    onFloatingToyPoke: (info) => {
+      audio.playSkyToyNote(info.noteIndex);
+      hud?.showToast(`叮铃——拨动了「${info.label}」，在星空中翻了个跟头！`);
+    },
+    onHeroTap: () => {
+      audio.playJump();
+      audio.playOrbitalChime();
+      hud?.showDialog({
+        speaker: '冬夜小旅人',
+        role: 'MINI TRAVELER',
+        accentColor: '#f6c86e',
+        text: '哇哈哈，失重飘在红白棋盘广场上空看雪好舒服呀！要不要一起在中心圣诞树下许个愿，或者拍拍周围飘着的礼盒抽盲盒？',
+        actionLabel: '去圣诞树下许愿',
+        onAction: () => hud?.openWishModal(),
+      });
+    },
     onLampToggle: (info) => {
       audio.playLampClick();
-      hud?.showToast(`叮——街灯切换为「${info.modeName}」魔法光晕`);
+      if (info.coloredCount >= 3 && !lampComboCelebrated) {
+        lampComboCelebrated = true;
+        audio.playOrbitalChime();
+        hud?.showToast(`叮——已点亮 ${info.coloredCount} 盏霓虹魔灯，小镇进入奇幻圣诞夜！`);
+      } else {
+        hud?.showToast(`叮——街灯切换为「${info.modeName}」魔法光晕`);
+      }
     },
     onBakeryTreat: () => {
       audio.playGiftUnwrap();
@@ -330,19 +338,18 @@ function bootstrap(): void {
     },
     onTrainInteract: (spawnedShard) => {
       audio.playTrainWhistle();
-      if (spawnedShard) {
-        hud?.showToast('呜呜——高空圣诞列车鸣笛加速，飘落一颗星愿碎片！');
-      }
+      hud?.showToast(
+        spawnedShard
+          ? '呜呜——高空圣诞列车全速冲刺，飘落一颗星愿碎片到广场！'
+          : '呜呜——高空圣诞列车鸣笛加速，洒下一路红金星火！'
+      );
     },
     onStarClick: () => {
       audio.playStarFinale();
       hud?.showToast('奇境之星已点亮，金色烟火与星瀑倾泻而下');
     },
-    onFootstep: () => {
-      audio.playFootstep();
-    },
-    onJump: () => {
-      audio.playJump();
+    onOverviewReset: () => {
+      hud?.showToast('已平滑复位至微缩沙盘全景视角');
     },
     isGameplayInputBlocked: () => hud?.isBlockingGameplay() ?? false,
     getAudioEnergy: () => {
@@ -359,9 +366,6 @@ function bootstrap(): void {
   }
 
   hud = new HudController(hudRoot, audio, currentMood, scene.getQuestProgress(), {
-    onCameraModeChange: (mode) => {
-      scene.setCameraMode(mode);
-    },
     onMoodChange: (id) => {
       currentMood = id;
       scene.setMood(id);
@@ -380,23 +384,22 @@ function bootstrap(): void {
       audio.playMagicFloatToggle(active);
       hud?.showToast(
         active
-          ? '奇境失重已开启 · 礼盒雪球浮空、漫步解锁低重力高跳！'
-          : '奇境重力已恢复 · 礼盒与星雪轻轻落回小镇'
+          ? '奇境失重已开启 · 小镇礼盒、彩蛋、居民与星雪全部浮空！'
+          : '奇境重力已恢复 · 所有物件轻轻落回雪地'
       );
       return active;
     },
+    onAutoRotateToggle: (): boolean => {
+      const active = scene.toggleAutoRotate();
+      hud?.showToast(active ? '微缩沙盘已开启缓慢自动旋转' : '微缩沙盘已暂停自动旋转');
+      return active;
+    },
+    onResetOverview: () => {
+      scene.resetOverview();
+      hud?.showToast('已平滑复位至微缩沙盘全景视角');
+    },
     onCapturePostcard: () => {
-      const progress = scene.getQuestProgress();
-      const dataUrl = scene.captureFrameDataUrl();
-      void exportHolidayPostcard(dataUrl, {
-        moodName: TOWN_MOODS[currentMood].name,
-        wishText: latestHighlightWish?.text,
-        wishAuthor: latestHighlightWish?.author,
-        collectedShards: progress.collected.length,
-        totalShards: progress.total,
-        finaleUnlocked: progress.finaleUnlocked,
-      });
-      hud?.showToast('圣诞奇境明信片已生成下载');
+      triggerPostcardDownload('圣诞奇境明信片已生成下载');
     },
     onShareTown: () => {
       const url = new URL(window.location.href);
@@ -431,18 +434,9 @@ function bootstrap(): void {
         hud?.showToast('心愿已点亮并化作光饰悬于圣诞树枝头');
       });
     },
-    onVirtualMove: (forward, right) => {
-      scene.setVirtualMove(forward, right);
-    },
-    onJump: () => {
-      scene.triggerJump();
-    },
-    onPrimaryInteract: () => {
-      scene.triggerPrimaryInteract();
-    },
     onFocusShardHint: (shardId) => {
       const preset = SHARD_FOCUS_PRESETS[shardId];
-      if (scene.getCameraMode() === 'diorama' && preset) {
+      if (preset) {
         scene.focusPreset(preset);
       }
     },

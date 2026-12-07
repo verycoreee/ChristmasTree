@@ -3,11 +3,11 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { CAMERA_PRESETS } from '../config/worldLayout';
 import { CameraFocusTarget, CameraMode } from '../types/gameContracts';
 
-const DIORAMA_MIN_DISTANCE = 7.5;
+const DIORAMA_MIN_DISTANCE = 7.0;
 const DIORAMA_MAX_DISTANCE = 27.0;
 const DIORAMA_MIN_POLAR = Math.PI * 0.14;
-const DIORAMA_MAX_POLAR = Math.PI * 0.44;
-const DIORAMA_IDLE_AUTOROTATE_DELAY = 4.5;
+const DIORAMA_MAX_POLAR = Math.PI * 0.45;
+const DIORAMA_IDLE_AUTOROTATE_DELAY = 2.8;
 
 const PLAY_DEFAULT_DISTANCE = 6.4;
 const PLAY_MIN_DISTANCE = 4.5;
@@ -50,6 +50,7 @@ export class CameraDirector {
   private dioramaFocusTarget: THREE.Vector3 | null = null;
   private dioramaIdleTime = 0;
   private isUserDraggingOrbit = false;
+  private autoRotateEnabled = true;
 
   // Play mode state
   private targetPlayYaw = Math.PI;
@@ -89,7 +90,7 @@ export class CameraDirector {
     this.controls.minPolarAngle = DIORAMA_MIN_POLAR;
     this.controls.maxPolarAngle = DIORAMA_MAX_POLAR;
     this.controls.autoRotate = true;
-    this.controls.autoRotateSpeed = 0.28;
+    this.controls.autoRotateSpeed = 0.42;
 
     const initialPreset = this.getDefaultDioramaPreset();
     this.camera.position.set(...initialPreset.position);
@@ -104,6 +105,24 @@ export class CameraDirector {
 
   public getMode(): CameraMode {
     return this.mode;
+  }
+
+  public setAutoRotateEnabled(enabled: boolean): void {
+    this.autoRotateEnabled = enabled;
+    if (!enabled) {
+      this.controls.autoRotate = false;
+    } else if (!this.isUserDraggingOrbit && this.dioramaFocusPos === null) {
+      this.controls.autoRotate = true;
+      this.dioramaIdleTime = DIORAMA_IDLE_AUTOROTATE_DELAY;
+    }
+  }
+
+  public isAutoRotateEnabled(): boolean {
+    return this.autoRotateEnabled;
+  }
+
+  public resetOverview(): void {
+    this.focusDioramaTarget(this.getDefaultDioramaPreset());
   }
 
   public setMode(mode: CameraMode, heroPos: THREE.Vector3, heroYaw: number): void {
@@ -240,9 +259,13 @@ export class CameraDirector {
         this.dioramaIdleTime = 0;
       }
     } else if (!this.isUserDraggingOrbit) {
-      this.dioramaIdleTime += dt;
-      if (this.dioramaIdleTime >= DIORAMA_IDLE_AUTOROTATE_DELAY) {
-        this.controls.autoRotate = true;
+      if (this.autoRotateEnabled) {
+        this.dioramaIdleTime += dt;
+        if (this.dioramaIdleTime >= DIORAMA_IDLE_AUTOROTATE_DELAY) {
+          this.controls.autoRotate = true;
+        }
+      } else {
+        this.controls.autoRotate = false;
       }
     }
 

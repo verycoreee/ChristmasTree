@@ -18,7 +18,7 @@ export interface SurprisePrize {
   accentColor: string;
   icon: SurpriseIconKey;
   actionLabel?: string;
-  actionKind?: 'ride-train' | 'draw-again' | 'open-wish' | 'save-postcard';
+  actionKind?: 'summon-train' | 'draw-again' | 'open-wish' | 'save-postcard';
 }
 
 export const BAUBLE_MYSTERY_PRIZES: SurprisePrize[] = [
@@ -93,11 +93,11 @@ export const BAUBLE_MYSTERY_PRIZES: SurprisePrize[] = [
     category: '稀有车票',
     title: '金色圣诞列车 · 头等座车票',
     description:
-      '检票员小兔特批编号 NO.1225！拿着这张烫金车票，随时可以登上高空红金蒸汽列车俯瞰全镇雪景。',
+      '检票员小兔特批编号 NO.1225！拿着这张烫金车票，挥挥手就能让高空红金蒸汽列车鸣笛全速冲刺、洒下一路金星！',
     accentColor: '#f6c86e',
     icon: 'ticket',
-    actionLabel: '立即凭票登车',
-    actionKind: 'ride-train',
+    actionLabel: '吹响金笛让列车加速',
+    actionKind: 'summon-train',
   },
   {
     id: 'origami-star',

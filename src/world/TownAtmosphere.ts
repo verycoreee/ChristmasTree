@@ -117,8 +117,8 @@ export class TownAtmosphere {
   private readonly floatingEmotes: FloatingEmoteSprite[] = [];
   private readonly heartTex: THREE.CanvasTexture;
   private readonly starEmoteTex: THREE.CanvasTexture;
-  private magicFloatTarget = 0;
-  private magicFloatAmount = 0;
+  private magicFloatTarget = 1;
+  private magicFloatAmount = 1;
   private readonly tmpColor = new THREE.Color();
 
   constructor(initialMood: TownMoodConfig = TOWN_MOODS['toybox-twilight']) {

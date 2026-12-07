@@ -650,6 +650,21 @@ export class AudioEngine {
     });
   }
 
+  /**
+   * Playful musical celesta pentatonic chime when poking floating zero-G sky ornaments!
+   */
+  public playSkyToyNote(stepIndex: number): void {
+    if (!this.sfxEnabled) return;
+    void this.ensureContext().then(() => {
+      if (!this.ctx || !this.sfxGain) return;
+      const scale = [72, 74, 76, 79, 81, 84, 86, 88, 91];
+      const baseMidi = scale[Math.abs(stepIndex) % scale.length];
+      const now = this.ctx.currentTime;
+      this.triggerFeltPianoNote(baseMidi, now, 0.22, 1.35, this.sfxGain);
+      this.triggerFeltPianoNote(baseMidi + 12, now + 0.04, 0.12, 1.5, this.sfxGain);
+    });
+  }
+
   public playMorphWhoosh(): void {
     if (!this.sfxEnabled) return;
     void this.ensureContext().then(() => {

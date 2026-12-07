@@ -31,6 +31,13 @@ interface BellSparkle {
   maxLife: number;
 }
 
+interface FloatingShopGift {
+  group: THREE.Group;
+  basePos: THREE.Vector3;
+  baseRotY: number;
+  phase: number;
+}
+
 /**
  * Helper to create a glossy wrapped miniature gift box with criss-cross ribbons and top bow.
  */
@@ -235,6 +242,10 @@ export class CottagesAndTurret {
 
   private readonly smokePuffs: SmokePuff[] = [];
   private readonly bellSparkles: BellSparkle[] = [];
+  private readonly floatingShopGifts: FloatingShopGift[] = [];
+  private magicFloatTarget = 1;
+  private magicFloatAmount = 1;
+  private smokeBoostTimer = 0;
 
   private bellPivot: THREE.Group | null = null;
   private clapperPivot: THREE.Group | null = null;
@@ -1358,12 +1369,19 @@ export class CottagesAndTurret {
       { x: 1.56, y: 0, z: 0.92, w: 0.32, h: 0.42, d: 0.32, box: '#d99838', rib: '#cc2034', rot: -0.48 },
     ];
 
-    for (const g of giftSpecs) {
+    giftSpecs.forEach((g, gi) => {
       const box = createWrappedGiftBox(g.w, g.h, g.d, g.box, g.rib);
-      box.position.set(g.x, g.y, g.z);
+      const basePos = new THREE.Vector3(g.x, g.y, g.z);
+      box.position.copy(basePos);
       box.rotation.y = g.rot;
       shop.add(box);
-    }
+      this.floatingShopGifts.push({
+        group: box,
+        basePos,
+        baseRotY: g.rot,
+        phase: gi * 1.25 + 0.6,
+      });
+    });
 
     tagInteractiveHierarchy(shop, 'cottage', 'giftShop');
     this.cottageHitTargets.push(shop);
@@ -1421,8 +1439,33 @@ export class CottagesAndTurret {
     return worldPos;
   }
 
+  public setMagicFloat(active: boolean): void {
+    this.magicFloatTarget = active ? 1 : 0;
+  }
+
+  public boostChimneySmoke(): void {
+    this.smokeBoostTimer = 2.4;
+  }
+
   public update(elapsed: number, dt: number): void {
     const safeDt = Math.min(dt, 0.05);
+    this.magicFloatAmount +=
+      (this.magicFloatTarget - this.magicFloatAmount) * (1 - Math.exp(-safeDt * 3.6));
+    this.smokeBoostTimer = Math.max(0, this.smokeBoostTimer - safeDt);
+
+    // 0. Zero-G gentle bobbing for Gift Shop outdoor present stack
+    for (const fg of this.floatingShopGifts) {
+      const lift =
+        this.magicFloatAmount * (0.68 + Math.sin(elapsed * 1.6 + fg.phase) * 0.24 + (fg.phase % 0.5));
+      fg.group.position.set(
+        fg.basePos.x + this.magicFloatAmount * Math.sin(elapsed * 0.9 + fg.phase) * 0.12,
+        fg.basePos.y + lift,
+        fg.basePos.z + this.magicFloatAmount * Math.cos(elapsed * 0.85 + fg.phase) * 0.12,
+      );
+      fg.group.rotation.y = fg.baseRotY + this.magicFloatAmount * Math.sin(elapsed * 0.8 + fg.phase) * 0.9;
+      fg.group.rotation.z = this.magicFloatAmount * Math.cos(elapsed * 1.15 + fg.phase) * 0.2;
+      fg.group.rotation.x = this.magicFloatAmount * Math.sin(elapsed * 1.05 + fg.phase) * 0.16;
+    }
 
     // 1. Damped pendulum physics for the NE Bell Turret brass bell & clapper
     const bellK = 28;
@@ -1455,11 +1498,12 @@ export class CottagesAndTurret {
       this.bellBelfryGlow.material.opacity = Math.min(0.98, 0.58 + this.bellFlash * 0.42);
     }
 
-    // 2. Cute rising clay-like round white chimney smoke puffs
+    // 2. Cute rising clay-like round white chimney smoke puffs (+ joyful chimney puff boost!)
+    const smokeBoostFactor = this.smokeBoostTimer > 0 ? 1 + (this.smokeBoostTimer / 2.4) * 0.55 : 1;
     for (const puff of this.smokePuffs) {
-      const t = (elapsed * puff.speed + puff.phase) % 1;
+      const t = (elapsed * puff.speed * (1 + this.magicFloatAmount * 0.18) + puff.phase) % 1;
       const easeRise = Math.pow(t, 0.92);
-      const y = puff.origin.y + easeRise * puff.maxHeight;
+      const y = puff.origin.y + easeRise * puff.maxHeight * (1 + this.magicFloatAmount * 0.24);
       const swayX = Math.sin(elapsed * 1.8 + puff.phase * 12) * 0.09 * t;
       const swayZ = Math.cos(elapsed * 1.5 + puff.phase * 10) * 0.08 * t;
 
@@ -1478,7 +1522,7 @@ export class CottagesAndTurret {
       } else {
         s = 1.5 * Math.max(0, 1 - (t - 0.72) / 0.28);
       }
-      puff.mesh.scale.setScalar(Math.max(0.001, s * puff.baseScale));
+      puff.mesh.scale.setScalar(Math.max(0.001, s * puff.baseScale * smokeBoostFactor));
     }
 
     // 3. Update & clean up active golden bell sparkles

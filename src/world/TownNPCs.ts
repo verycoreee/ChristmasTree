@@ -41,6 +41,8 @@ export class TownNPCs {
   private readonly sharedRedKnitTex: THREE.CanvasTexture;
   private readonly sharedGreenKnitTex: THREE.CanvasTexture;
   private readonly sharedPolkaBowTex: THREE.CanvasTexture;
+  private magicFloatTarget = 1;
+  private magicFloatAmount = 1;
 
   private readonly tmpVec = new THREE.Vector3();
 
@@ -78,6 +80,10 @@ export class TownNPCs {
     rig.questDone = done;
   }
 
+  public setMagicFloat(active: boolean): void {
+    this.magicFloatTarget = active ? 1 : 0;
+  }
+
   public getNpcWorldPosition(id: NpcId, out: THREE.Vector3): THREE.Vector3 {
     const rig = this.rigs.get(id);
     if (!rig) {
@@ -94,6 +100,8 @@ export class TownNPCs {
     cameraPos: THREE.Vector3
   ): void {
     const safeDt = Math.min(0.05, Math.max(0.0001, dt));
+    this.magicFloatAmount +=
+      (this.magicFloatTarget - this.magicFloatAmount) * (1 - Math.exp(-safeDt * 3.6));
 
     for (const rig of this.rigs.values()) {
       const npcPos = rig.root.position;
@@ -122,7 +130,13 @@ export class TownNPCs {
         scaleXZ = 1 - breath * 0.009;
       }
 
-      rig.bodyBounceGroup.position.y = hopY;
+      const zeroGLift =
+        this.magicFloatAmount * (0.42 + Math.sin(elapsed * 1.85 + rig.idleSeed) * 0.14);
+      rig.bodyBounceGroup.position.y = hopY + zeroGLift;
+      rig.bodyBounceGroup.rotation.z =
+        this.magicFloatAmount * Math.sin(elapsed * 1.35 + rig.idleSeed) * 0.1;
+      rig.bodyBounceGroup.rotation.x =
+        this.magicFloatAmount * Math.cos(elapsed * 1.15 + rig.idleSeed) * 0.07;
       rig.bodyBounceGroup.scale.set(scaleXZ, scaleY, scaleXZ);
 
       // 2. Gentle head tracking toward nearby hero (clamped naturally)

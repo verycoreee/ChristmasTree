@@ -78,6 +78,24 @@ interface PlazaSnowballRig {
   phase: number;
 }
 
+interface FloatingSkyToyRig {
+  root: THREE.Group;
+  hitMesh: THREE.Mesh;
+  label: string;
+  accentHex: string;
+  orbitRadius: number;
+  orbitSpeed: number;
+  baseAngle: number;
+  floatY: number;
+  groundY: number;
+  phase: number;
+  offset: THREE.Vector3;
+  vel: THREE.Vector3;
+  spinBoost: number;
+  hoverScale: number;
+  noteIndex: number;
+}
+
 const LAMP_COLOR_MODES: Array<{
   name: string;
   hex: string;
@@ -191,6 +209,7 @@ export class TownIsland {
   public readonly orbitalHitTargets: THREE.Object3D[] = [];
   public readonly lampHitTargets: THREE.Object3D[] = [];
   public readonly snowballHitTargets: THREE.Object3D[] = [];
+  public readonly floatingToyHitTargets: THREE.Object3D[] = [];
 
   private readonly snowMat: THREE.MeshPhysicalMaterial;
   private readonly brassMat: THREE.MeshStandardMaterial;
@@ -205,11 +224,14 @@ export class TownIsland {
   private readonly lamps: StreetLampRig[] = [];
   private readonly apples: HangingAppleRig[] = [];
   private readonly snowballs: PlazaSnowballRig[] = [];
+  private readonly floatingToys: FloatingSkyToyRig[] = [];
   private readonly poppedGifts: PoppedGiftRig[] = [];
   private appleTreeCanopy = new THREE.Group();
   private appleTreeShake = 0;
-  private magicFloatTarget = 0;
-  private magicFloatAmount = 0;
+  private magicFloatTarget = 1;
+  private magicFloatAmount = 1;
+  private hoveredObject: THREE.Object3D | null = null;
+  private skyToyNoteCursor = 0;
 
   constructor() {
     this.group.name = 'TownIsland';
@@ -272,6 +294,9 @@ export class TownIsland {
 
     // 9. Three Playful Interactive Plaza Snowballs ("点击/碰触炸成星雪爱心")
     this.buildPlazaSnowballs();
+
+    // 10. Fourteen Zero-G Floating Interactive Sky-Ornaments orbiting the miniature island!
+    this.buildFloatingSkyToys();
   }
 
   private buildFloatingIslandBase(): void {
@@ -1220,6 +1245,146 @@ export class TownIsland {
     });
   }
 
+  private buildFloatingSkyToys(): void {
+    const toyTypes: Array<{
+      kind: 'candy' | 'gift' | 'lantern' | 'crystal' | 'bell';
+      label: string;
+      accentHex: string;
+      orbitR: number;
+      floatY: number;
+      angle: number;
+      speed: number;
+    }> = [
+      { kind: 'gift', label: '悬浮小红礼盒', accentHex: '#e85263', orbitR: 4.5, floatY: 4.9, angle: 0.35, speed: 0.14 },
+      { kind: 'candy', label: '漂浮拐杖糖', accentHex: '#ff6e85', orbitR: 5.4, floatY: 6.1, angle: 1.05, speed: -0.12 },
+      { kind: 'lantern', label: '星夜漂浮小灯笼', accentHex: '#ffd278', orbitR: 6.2, floatY: 5.3, angle: 1.72, speed: 0.11 },
+      { kind: 'crystal', label: '电光蓝星霜晶', accentHex: '#62d4ff', orbitR: 4.9, floatY: 7.2, angle: 2.38, speed: 0.16 },
+      { kind: 'bell', label: '失重金色小铃铛', accentHex: '#f6c86e', orbitR: 7.1, floatY: 4.6, angle: 3.05, speed: -0.1 },
+      { kind: 'gift', label: '悬浮翡翠小礼盒', accentHex: '#43be84', orbitR: 5.9, floatY: 6.5, angle: 3.74, speed: 0.13 },
+      { kind: 'lantern', label: '暖金许愿小灯笼', accentHex: '#ffca6b', orbitR: 4.3, floatY: 6.8, angle: 4.42, speed: -0.15 },
+      { kind: 'candy', label: '甜心薄荷拐杖糖', accentHex: '#ff7aa8', orbitR: 7.4, floatY: 5.6, angle: 5.1, speed: 0.11 },
+      { kind: 'crystal', label: '星愿冰晶棱镜', accentHex: '#7ad8ff', orbitR: 5.2, floatY: 3.9, angle: 5.75, speed: -0.13 },
+      { kind: 'bell', label: '奇境银光小铃铛', accentHex: '#ffe48e', orbitR: 6.6, floatY: 6.9, angle: 0.82, speed: 0.12 },
+      { kind: 'gift', label: '悬浮蓝金礼盒', accentHex: '#5ca8ff', orbitR: 8.1, floatY: 4.4, angle: 2.12, speed: -0.09 },
+      { kind: 'lantern', label: '漂浮雪夜星灯', accentHex: '#ffd884', orbitR: 8.3, floatY: 6.1, angle: 4.08, speed: 0.1 },
+      { kind: 'crystal', label: '初雪蓝星晶', accentHex: '#56d1ff', orbitR: 3.9, floatY: 7.7, angle: 5.42, speed: 0.18 },
+      { kind: 'candy', label: '圣诞拐杖糖', accentHex: '#e85263', orbitR: 6.8, floatY: 3.7, angle: 2.74, speed: 0.13 },
+    ];
+
+    const creamMat = createFrostingSnowMaterial();
+    const cyanMat = createGlossLacquerMaterial('#4cc9ff');
+    const greenMat = createGlossLacquerMaterial('#238559');
+    const blueMat = createGlossLacquerMaterial('#2d68c4');
+    const lanternGlowMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(1.48, 1.15, 0.56),
+      toneMapped: false,
+    });
+
+    toyTypes.forEach((spec, idx) => {
+      const root = new THREE.Group();
+      const visual = new THREE.Group();
+      root.add(visual);
+
+      if (spec.kind === 'gift') {
+        const boxMat = idx % 3 === 0 ? this.redLacquerMat : idx % 3 === 1 ? greenMat : blueMat;
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.28, 0.32), boxMat);
+        body.castShadow = true;
+        visual.add(body);
+        const r1 = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.3, 0.065), this.brassMat);
+        const r2 = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.3, 0.34), this.brassMat);
+        visual.add(r1, r2);
+        const bow = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.026, 8, 12), this.brassMat);
+        bow.position.y = 0.18;
+        visual.add(bow);
+      } else if (spec.kind === 'candy') {
+        // Adorable curved candy cane
+        const shaft = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.042, 0.042, 0.42, 10),
+          this.redLacquerMat,
+        );
+        shaft.position.y = -0.05;
+        visual.add(shaft);
+        const stripe = new THREE.Mesh(
+          new THREE.TorusGeometry(0.044, 0.015, 6, 12),
+          creamMat,
+        );
+        stripe.rotation.x = Math.PI / 2;
+        stripe.position.y = -0.08;
+        visual.add(stripe);
+        const stripe2 = stripe.clone();
+        stripe2.position.y = 0.06;
+        visual.add(stripe2);
+        const hook = new THREE.Mesh(
+          new THREE.TorusGeometry(0.11, 0.042, 8, 14, Math.PI),
+          this.redLacquerMat,
+        );
+        hook.position.set(0.11, 0.16, 0);
+        visual.add(hook);
+      } else if (spec.kind === 'lantern') {
+        const core = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.11, 0.26, 8), lanternGlowMat);
+        visual.add(core);
+        const capTop = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.12, 8), this.brassMat);
+        capTop.position.y = 0.18;
+        const capBot = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.09, 0.07, 8), this.brassMat);
+        capBot.position.y = -0.15;
+        visual.add(capTop, capBot);
+      } else if (spec.kind === 'crystal') {
+        const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.2, 0), cyanMat);
+        gem.scale.set(0.86, 1.32, 0.86);
+        visual.add(gem);
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.02, 8, 18), this.brassMat);
+        ring.rotation.x = Math.PI / 3;
+        visual.add(ring);
+      } else {
+        // Golden jingle bell
+        const bell = new THREE.Mesh(new THREE.SphereGeometry(0.18, 14, 12), this.brassMat);
+        visual.add(bell);
+        const rim = new THREE.Mesh(new THREE.TorusGeometry(0.185, 0.025, 8, 16), this.redLacquerMat);
+        rim.rotation.x = Math.PI / 2;
+        visual.add(rim);
+        const loop = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.018, 8, 12), this.brassMat);
+        loop.position.y = 0.2;
+        visual.add(loop);
+      }
+
+      const hitMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(0.42, 8, 8),
+        new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
+      );
+      hitMesh.userData.interactiveType = 'floating-toy';
+      hitMesh.userData.floatingToyIndex = idx;
+      hitMesh.userData.floatingToyLabel = spec.label;
+      hitMesh.userData.floatingToyAccent = spec.accentHex;
+      root.add(hitMesh);
+
+      root.position.set(
+        Math.cos(spec.angle) * spec.orbitR,
+        spec.floatY,
+        Math.sin(spec.angle) * spec.orbitR,
+      );
+      this.group.add(root);
+      this.floatingToyHitTargets.push(hitMesh);
+
+      this.floatingToys.push({
+        root,
+        hitMesh,
+        label: spec.label,
+        accentHex: spec.accentHex,
+        orbitRadius: spec.orbitR,
+        orbitSpeed: spec.speed,
+        baseAngle: spec.angle,
+        floatY: spec.floatY,
+        groundY: 0.48 + (idx % 3) * 0.25,
+        phase: idx * 1.37,
+        offset: new THREE.Vector3(),
+        vel: new THREE.Vector3(),
+        spinBoost: 0,
+        hoverScale: 1,
+        noteIndex: idx,
+      });
+    });
+  }
+
   /**
    * Triggers a juicy squishy Pixar bounce on the targeted giant snowflake bauble
    * and returns the world-space sparkle burst position.
@@ -1318,6 +1483,43 @@ export class TownIsland {
 
   public setMagicFloat(active: boolean): void {
     this.magicFloatTarget = active ? 1 : 0;
+  }
+
+  public setHoveredTarget(obj: THREE.Object3D | null): void {
+    this.hoveredObject = obj;
+  }
+
+  public getColoredLampCount(): number {
+    return this.lamps.filter((l) => l.colorIndex !== 0).length;
+  }
+
+  public pokeFloatingToy(
+    target: THREE.Object3D,
+  ): { worldPos: THREE.Vector3; label: string; accentHex: string; noteIndex: number } | null {
+    const idx =
+      typeof target.userData.floatingToyIndex === 'number' ? target.userData.floatingToyIndex : -1;
+    const toy = this.floatingToys[idx];
+    if (!toy) return null;
+
+    const worldPos = new THREE.Vector3();
+    toy.root.getWorldPosition(worldPos);
+
+    // Give it a super juicy zero-G flick impulse + tumble spin!
+    const outDir = new THREE.Vector3(worldPos.x, 0, worldPos.z).normalize();
+    toy.vel.set(
+      outDir.x * 2.4 + (Math.random() - 0.5) * 2.2,
+      2.1 + Math.random() * 1.1,
+      outDir.z * 2.4 + (Math.random() - 0.5) * 2.2,
+    );
+    toy.spinBoost = 11.5;
+
+    const noteIndex = this.skyToyNoteCursor++;
+    return {
+      worldPos,
+      label: toy.label,
+      accentHex: toy.accentHex,
+      noteIndex,
+    };
   }
 
   public cycleLampColor(
@@ -1620,6 +1822,8 @@ export class TownIsland {
     // 5. Animate Interactive Plaza Heart-Snowballs (playful hover/spin + magic float + elastic regrowth)
     for (const sb of this.snowballs) {
       if (sb.state === 'ready') {
+        const isHovered = this.hoveredObject === sb.hitMesh || this.hoveredObject?.parent === sb.root;
+        const targetHover = isHovered ? 1.16 : 1.0;
         const floatLift =
           this.magicFloatAmount * (0.95 + Math.sin(elapsed * 1.9 + sb.phase) * 0.25);
         sb.root.position.set(
@@ -1627,7 +1831,9 @@ export class TownIsland {
           sb.homePos.y + Math.sin(elapsed * 2.5 + sb.phase) * 0.018 + floatLift,
           sb.homePos.z + this.magicFloatAmount * Math.cos(elapsed * 1.0 + sb.phase) * 0.2,
         );
-        sb.root.rotation.y += safeDt * (0.65 + this.magicFloatAmount * 1.4);
+        sb.root.rotation.y += safeDt * (0.65 + this.magicFloatAmount * 1.4 + (isHovered ? 1.8 : 0));
+        const curSc = sb.root.scale.x + (targetHover - sb.root.scale.x) * (1 - Math.exp(-safeDt * 12));
+        sb.root.scale.setScalar(curSc);
       } else {
         sb.timer += safeDt;
         if (sb.timer >= 4.6) {
@@ -1641,6 +1847,35 @@ export class TownIsland {
           }
         }
       }
+    }
+
+    // 5b. Animate 14 Zero-G Floating Interactive Sky-Ornaments (soft orbit + spring flick physics + hover puff!)
+    for (const toy of this.floatingToys) {
+      const springK = 14.5;
+      const springDamp = 3.2;
+      toy.vel.x += (-springK * toy.offset.x - springDamp * toy.vel.x) * safeDt;
+      toy.vel.y += (-springK * toy.offset.y - springDamp * toy.vel.y) * safeDt;
+      toy.vel.z += (-springK * toy.offset.z - springDamp * toy.vel.z) * safeDt;
+      toy.offset.addScaledVector(toy.vel, safeDt);
+      toy.spinBoost = Math.max(0, toy.spinBoost - safeDt * 6.5);
+
+      const angle = toy.baseAngle + elapsed * toy.orbitSpeed * (0.25 + 0.75 * this.magicFloatAmount);
+      const bobY = Math.sin(elapsed * 1.65 + toy.phase) * (0.28 * this.magicFloatAmount + 0.04);
+      const targetY = THREE.MathUtils.lerp(toy.groundY, toy.floatY, this.magicFloatAmount) + bobY;
+
+      toy.root.position.set(
+        Math.cos(angle) * toy.orbitRadius + toy.offset.x,
+        targetY + toy.offset.y,
+        Math.sin(angle) * toy.orbitRadius + toy.offset.z,
+      );
+      toy.root.rotation.y += safeDt * (0.55 + toy.spinBoost);
+      toy.root.rotation.x = Math.sin(elapsed * 1.1 + toy.phase) * 0.24 * this.magicFloatAmount + toy.spinBoost * 0.08;
+      toy.root.rotation.z = Math.cos(elapsed * 0.95 + toy.phase) * 0.2 * this.magicFloatAmount;
+
+      const isHovered = this.hoveredObject === toy.hitMesh;
+      const desiredScale = (isHovered ? 1.24 : 1.0) + Math.min(0.22, toy.spinBoost * 0.02);
+      toy.hoverScale += (desiredScale - toy.hoverScale) * (1 - Math.exp(-safeDt * 12));
+      toy.root.scale.setScalar(toy.hoverScale);
     }
 
     // 6. Animate 3D Pop-Out Surprise Gift Boxes & Sculpted 3D Toy Figurines

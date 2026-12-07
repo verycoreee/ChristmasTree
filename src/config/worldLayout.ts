@@ -92,7 +92,7 @@ export const NPC_DEFINITIONS: NpcDefinition[] = [
     greetingFirst:
       '咕咕！欢迎来到奇境圣诞小镇！屋顶烤炉刚出炉了姜饼，这颗「暖灯星愿碎片」送给你，去帮我们点亮整座小镇吧！',
     greetingAfter:
-      '咕咕～听说敲响东北角的铜钟、坐一次高空小火车，还能发现更多藏起来的星愿碎片哦！',
+      '咕咕～听说敲响东北角的铜钟、点击高空小火车鸣笛，还能发现更多藏起来的星愿碎片哦！',
   },
   {
     id: 'bunny',
@@ -107,7 +107,7 @@ export const NPC_DEFINITIONS: NpcDefinition[] = [
     greetingFirst:
       '呀，你找到我啦！刚从树屋拱门驶出的金色小火车掉下了一颗亮晶晶的「露台星愿碎片」，快接住！',
     greetingAfter:
-      '站在高架桥下抬头看红金小火车驶过，是我每天最喜欢的时刻呢～记得试试坐上小火车视角！',
+      '在失重的微缩沙盘里看着红金小火车绕岛飞驰，是我每天最喜欢的时刻呢～快点一下小火车听它鸣笛吧！',
   },
   {
     id: 'bear',
@@ -122,7 +122,7 @@ export const NPC_DEFINITIONS: NpcDefinition[] = [
     greetingFirst:
       '圣诞快乐，小旅人！我在礼盒堆里藏了一颗最闪亮的「礼盒星愿碎片」，祝你拆开一整年的好心情！',
     greetingAfter:
-      '旁边高高的钟楼塔顶挂着一口金色大钟，走近它按互动键就能敲响圣诞钟声哦！',
+      '旁边高高的钟楼塔顶挂着一口金色大钟，点一下钟楼就能敲响圣诞钟声、顺便抽一支幸运签哦！',
   },
   {
     id: 'squirrel',
@@ -137,7 +137,7 @@ export const NPC_DEFINITIONS: NpcDefinition[] = [
     greetingFirst:
       '吱吱！高架桥边那颗巨型雪花红球里藏着秘密——我帮你弹出了这颗「雪球星愿碎片」，快收好！',
     greetingAfter:
-      '吱吱～你也可以走近巨型红球轻轻碰它，看它 Q 弹摇晃起来！',
+      '吱吱～你也可以直接拍打漂浮的巨型红球和树下礼盒，里面藏着好多意想不到的圣诞盲盒哦！',
   },
 ];
 
@@ -145,49 +145,49 @@ export const SHARD_DEFINITIONS: ShardDefinition[] = [
   {
     id: 'shard-plaza',
     title: '初雪广场碎片',
-    hint: '就在红白棋盘广场南侧的初雪小径上',
+    hint: '就在红白棋盘广场南侧，直接点击闪亮晶体即可收集',
     position: [1.6, 0.78, 5.1],
     initiallySpawned: true,
   },
   {
     id: 'shard-owl',
     title: '暖灯烘焙碎片',
-    hint: '与西北方烘焙屋顶的猫头鹰镇长对话获得',
+    hint: '点击西北方烘焙屋顶的猫头鹰镇长获得',
     position: [-3.4, 0.85, -3.2],
     initiallySpawned: false,
   },
   {
     id: 'shard-bunny',
     title: '露台星光碎片',
-    hint: '在西侧小兔露台与眨眼小兔打招呼获得',
+    hint: '点击西侧拱门露台上的眨眼小兔打招呼获得',
     position: [-5.0, 0.85, 1.3],
     initiallySpawned: false,
   },
   {
     id: 'shard-bell',
     title: '钟楼回响碎片',
-    hint: '走近东北方尖顶钟楼并敲响金色大钟',
+    hint: '点击东北方尖顶钟楼，敲响金色大钟掉落',
     position: [3.8, 0.85, -3.8],
     initiallySpawned: false,
   },
   {
     id: 'shard-bear',
     title: '圣诞礼盒碎片',
-    hint: '与礼盒铺前的圣诞帽熊先生对话获得',
+    hint: '点击礼盒铺前的圣诞帽熊先生获得',
     position: [4.3, 0.85, -1.7],
     initiallySpawned: false,
   },
   {
     id: 'shard-bauble',
     title: '巨型雪球碎片',
-    hint: '在东南角星环灯树旁与小松鼠或巨型红球互动',
+    hint: '点击东南角小松鼠或拍打漂浮巨型雪花红球获得',
     position: [4.0, 0.85, 5.5],
     initiallySpawned: false,
   },
   {
     id: 'shard-train',
     title: '金色列车碎片',
-    hint: '点击或乘坐一次高空金色圣诞小火车解锁',
+    hint: '点击绕岛行驶的高空圣诞小火车鸣笛掉落',
     position: [-1.8, 0.85, 6.2],
     initiallySpawned: false,
   },

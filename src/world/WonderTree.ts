@@ -69,6 +69,14 @@ interface BaseGiftRig {
   popTimer: number;
 }
 
+interface FloatingBaubleRig {
+  group: THREE.Group;
+  baseRadius: number;
+  baseY: number;
+  baseAngle: number;
+  phase: number;
+}
+
 /**
  * Creates a plump rounded 5-pointed 3D star geometry via beveled extrusion.
  */
@@ -317,11 +325,12 @@ export class WonderTree {
   private readonly occupiedSlots = new Set<number>();
   private readonly wishRecords: WishOrnamentRecord[] = [];
   private readonly baseGifts: BaseGiftRig[] = [];
+  private readonly decorativeBaubles: FloatingBaubleRig[] = [];
   private readonly flyingJobs: FlyingWishJob[] = [];
   private readonly sparkles: TreeSparkle[] = [];
 
-  private magicFloatTarget = 0;
-  private magicFloatAmount = 0;
+  private magicFloatTarget = 1;
+  private magicFloatAmount = 1;
 
   private readonly baubleGeom: THREE.SphereGeometry;
   private readonly crystalGeom: THREE.OctahedronGeometry;
@@ -791,6 +800,13 @@ export class WonderTree {
       ornament.add(cap);
 
       this.group.add(ornament);
+      this.decorativeBaubles.push({
+        group: ornament,
+        baseRadius: r,
+        baseY: y,
+        baseAngle: angle,
+        phase: placed * 0.72,
+      });
       placed++;
     }
   }
@@ -1317,9 +1333,21 @@ export class WonderTree {
       (sp.mesh.material as THREE.MeshBasicMaterial).opacity = 1 - norm;
     }
 
-    // 7. Animate clickable base gift boxes (lid pop-open animation + dreamy magic zero-G float!)
+    // 7. Animate clickable base gift boxes & floating decorative baubles in zero-G!
     const floatAlpha = 1 - Math.exp(-safeDt * 3.8);
     this.magicFloatAmount += (this.magicFloatTarget - this.magicFloatAmount) * floatAlpha;
+
+    for (const db of this.decorativeBaubles) {
+      const radialDrift =
+        this.magicFloatAmount * (0.28 + Math.sin(elapsed * 1.4 + db.phase) * 0.14);
+      const orbitDrift = this.magicFloatAmount * Math.sin(elapsed * 0.65 + db.phase) * 0.18;
+      const yDrift = this.magicFloatAmount * Math.cos(elapsed * 1.6 + db.phase) * 0.16;
+      const a = db.baseAngle + orbitDrift;
+      const r = db.baseRadius + radialDrift;
+      db.group.position.set(Math.sin(a) * r, db.baseY + yDrift, Math.cos(a) * r);
+      db.group.rotation.y = a + this.magicFloatAmount * elapsed * 0.55;
+      db.group.rotation.z = this.magicFloatAmount * Math.sin(elapsed * 1.5 + db.phase) * 0.22;
+    }
 
     for (const g of this.baseGifts) {
       let popLift = 0;

@@ -208,8 +208,9 @@ function createLanternGlowTexture(): THREE.CanvasTexture {
  */
 export class PlayerHero {
   public readonly group = new THREE.Group();
+  public readonly heroHitTargets: THREE.Object3D[] = [];
   public readonly position = new THREE.Vector3(...HERO_SPAWN);
-  public yaw = Math.PI;
+  public yaw = 0; // Face warmly outward toward diorama camera!
   public isMoving = false;
   public isGrounded = true;
 
@@ -245,10 +246,13 @@ export class PlayerHero {
   private prevJumpPressed = false;
   private jumpBufferTimer = 0;
   private celebrateTimer = 0;
+  private flipCelebrateTimer = 0;
 
   private targetWalkPoint: THREE.Vector3 | null = null;
   private isVisibleState = true;
-  private lowGravity = false;
+  private lowGravity = true;
+  private magicFloatTarget = 1;
+  private magicFloatAmount = 1;
 
   constructor() {
     this.group.name = 'PlayerHeroContainer';
@@ -266,6 +270,16 @@ export class PlayerHero {
     this.lanternGlowSprite = lanternGlowSprite;
 
     this.buildFootprintPool();
+
+    // Generous invisible tap target so players can poke/greet the floating hero in the diorama!
+    const hitCapsule = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.46, 0.46, 1.35, 10),
+      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
+    );
+    hitCapsule.position.y = 0.68;
+    hitCapsule.userData.interactiveType = 'hero';
+    this.squashRig.add(hitCapsule);
+    this.heroHitTargets.push(hitCapsule);
 
     this.characterRoot.position.copy(this.position);
     this.characterRoot.rotation.y = this.yaw;
@@ -291,14 +305,24 @@ export class PlayerHero {
     this.squashVelY += 3.2;
   }
 
+  public triggerFlipCelebrate(): THREE.Vector3 {
+    this.flipCelebrateTimer = 1.15;
+    this.celebrateTimer = 1.15;
+    this.squashVelY += 3.6;
+    const out = new THREE.Vector3();
+    this.characterRoot.getWorldPosition(out);
+    out.y += 0.95;
+    return out;
+  }
+
+  public setMagicFloat(active: boolean): void {
+    this.magicFloatTarget = active ? 1 : 0;
+    this.lowGravity = active;
+  }
+
   public setLowGravity(active: boolean): void {
     this.lowGravity = active;
-    if (active && this.isGrounded) {
-      // Playful little zero-G hop the moment magic levitation activates!
-      this.vy = 3.8;
-      this.isGrounded = false;
-      this.squashY = 1.18;
-    }
+    this.magicFloatTarget = active ? 1 : 0;
   }
 
   public update(
@@ -483,16 +507,29 @@ export class PlayerHero {
       this.lastStepIndex = Math.floor(this.stridePhase / Math.PI);
     }
 
-    // 8. Apply transforms & secondary motion
+    // 8. Apply transforms & secondary motion (+ dreamy zero-G mid-air floating!)
+    this.magicFloatAmount +=
+      (this.magicFloatTarget - this.magicFloatAmount) * (1 - Math.exp(-3.6 * safeDt));
+    let flipAngle = 0;
+    let flipBoostY = 0;
+    if (this.flipCelebrateTimer > 0) {
+      this.flipCelebrateTimer = Math.max(0, this.flipCelebrateTimer - safeDt);
+      const ft = 1 - this.flipCelebrateTimer / 1.15;
+      flipAngle = ft * Math.PI * 2;
+      flipBoostY = Math.sin(ft * Math.PI) * 0.55;
+    }
+
+    const zeroGHoverY =
+      this.magicFloatAmount * (0.72 + Math.sin(elapsed * 1.9 + 0.6) * 0.18);
     const volumeScaleXZ = 1 / Math.sqrt(Math.max(0.5, this.squashY));
     const idleBreathe = this.isGrounded && !this.isMoving ? Math.sin(elapsed * 2.5) * 0.014 : 0;
 
     this.characterRoot.position.set(
-      this.position.x,
-      this.position.y + celebrateLift,
-      this.position.z,
+      this.position.x + this.magicFloatAmount * Math.sin(elapsed * 0.9) * 0.12,
+      this.position.y + celebrateLift + zeroGHoverY + flipBoostY,
+      this.position.z + this.magicFloatAmount * Math.cos(elapsed * 0.85) * 0.12,
     );
-    this.characterRoot.rotation.y = this.yaw + celebrateSpin;
+    this.characterRoot.rotation.y = this.yaw + celebrateSpin + flipAngle;
 
     this.squashRig.scale.set(
       volumeScaleXZ * (1 - idleBreathe * 0.45),
@@ -500,18 +537,27 @@ export class PlayerHero {
       volumeScaleXZ * (1 - idleBreathe * 0.45),
     );
 
-    // Cute rhythmic body wobble & forward lean
+    // Cute rhythmic body wobble & weightless zero-G gentle sway
     const strideSin = Math.sin(this.stridePhase);
     const strideAbs = Math.abs(strideSin);
     const walkWeight = this.isGrounded ? Math.min(1, speedNorm) : 0.2;
 
     this.bodyTiltRig.position.y = strideAbs * 0.055 * walkWeight;
-    this.bodyTiltRig.rotation.z = strideSin * 0.075 * walkWeight;
-    this.bodyTiltRig.rotation.x = Math.min(0.14, speedNorm * 0.095) * (this.isGrounded ? 1 : 0.4);
+    this.bodyTiltRig.rotation.z =
+      strideSin * 0.075 * walkWeight + this.magicFloatAmount * Math.sin(elapsed * 1.45) * 0.12;
+    this.bodyTiltRig.rotation.x =
+      Math.min(0.14, speedNorm * 0.095) * (this.isGrounded ? 1 : 0.4) +
+      this.magicFloatAmount * Math.cos(elapsed * 1.2) * 0.08;
 
-    // Alternating chibi boot swing
+    // Alternating chibi boot swing (adorable gentle mid-air kicking when floating in zero-G!)
     const bootSwingAmp = 0.58 * Math.min(1.25, speedNorm);
-    if (this.isGrounded) {
+    if (this.magicFloatAmount > 0.25 && !this.isMoving) {
+      const floatKick = Math.sin(elapsed * 3.1) * 0.28 * this.magicFloatAmount;
+      this.leftBootPivot.rotation.x = 0.22 * this.magicFloatAmount + floatKick;
+      this.rightBootPivot.rotation.x = 0.22 * this.magicFloatAmount - floatKick;
+      this.leftBootPivot.position.y = 0.17;
+      this.rightBootPivot.position.y = 0.17;
+    } else if (this.isGrounded) {
       this.leftBootPivot.rotation.x = strideSin * bootSwingAmp;
       this.rightBootPivot.rotation.x = -strideSin * bootSwingAmp;
       this.leftBootPivot.position.y = 0.17 + Math.max(0, -strideSin) * 0.032 * walkWeight;
