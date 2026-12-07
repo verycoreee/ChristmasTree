@@ -45,7 +45,19 @@ interface FlyingWishJob {
   elapsed: number;
   duration: number;
   trailTimer: number;
+  onPeakIgnite?: () => void;
+  peakFired: boolean;
   onLanded?: () => void;
+}
+
+interface WishCeremonyState {
+  active: boolean;
+  elapsed: number;
+  duration: number;
+  wishColor: THREE.Color;
+  wishHex: string;
+  peakFired: boolean;
+  onPeakIgnite?: () => void;
 }
 
 interface TreeSparkle {
@@ -340,6 +352,26 @@ export class WonderTree {
   private finaleTimer = 0;
   private readonly finaleDuration = 4.4;
 
+  // Atmospheric Streaming Wish Ceremony VFX (plaza magic ripple + crown shockwave + ethereal sky beam)
+  private readonly plazaRippleRing: THREE.Mesh;
+  private readonly plazaRippleMat: THREE.MeshBasicMaterial;
+  private readonly crownShockRing: THREE.Mesh;
+  private readonly crownShockMat: THREE.MeshBasicMaterial;
+  private readonly skyLightPillar: THREE.Mesh;
+  private readonly skyPillarUniforms: {
+    uColor: { value: THREE.Color };
+    uOpacity: { value: number };
+    uTime: { value: number };
+  };
+  private readonly wishCeremony: WishCeremonyState = {
+    active: false,
+    elapsed: 0,
+    duration: 4.8,
+    wishColor: new THREE.Color('#f6c86e'),
+    wishHex: '#f6c86e',
+    peakFired: false,
+  };
+
   constructor() {
     this.group.name = 'WonderTree';
     this.group.position.set(LANDMARKS.wonderTree.x, LANDMARKS.wonderTree.y, LANDMARKS.wonderTree.z);
@@ -378,6 +410,82 @@ export class WonderTree {
     this.starHaloSprite = starParts.haloSprite;
     this.starCoreMat = starParts.coreMat;
     this.starOuterMat = starParts.outerMat;
+
+    // 7b. Reusable Atmospheric Wish Ceremony VFX Meshes (hidden until wish launch)
+    this.plazaRippleMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color('#ffe28a'),
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.plazaRippleRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.86, 1.0, 64),
+      this.plazaRippleMat,
+    );
+    this.plazaRippleRing.rotation.x = -Math.PI / 2;
+    this.plazaRippleRing.position.y = 0.08;
+    this.plazaRippleRing.visible = false;
+    this.group.add(this.plazaRippleRing);
+
+    this.crownShockMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color('#ffe69c'),
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.crownShockRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.78, 1.0, 64),
+      this.crownShockMat,
+    );
+    this.crownShockRing.rotation.x = -Math.PI / 2;
+    this.crownShockRing.position.y = 8.55;
+    this.crownShockRing.visible = false;
+    this.group.add(this.crownShockRing);
+
+    this.skyPillarUniforms = {
+      uColor: { value: new THREE.Color('#ffe194') },
+      uOpacity: { value: 0 },
+      uTime: { value: 0 },
+    };
+    const pillarMat = new THREE.ShaderMaterial({
+      uniforms: this.skyPillarUniforms,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform vec3 uColor;
+        uniform float uOpacity;
+        uniform float uTime;
+        varying vec2 vUv;
+        void main() {
+          // Soft ethereal aurora curtain fading seamlessly at bottom & sky top (never harsh or blinding!)
+          float vFade = smoothstep(0.0, 0.16, vUv.y) * smoothstep(1.0, 0.12, vUv.y);
+          float shimmer = 0.72 + 0.28 * sin(vUv.x * 18.85 + uTime * 2.6) * sin(vUv.y * 8.0 - uTime * 3.8);
+          float alpha = vFade * shimmer * uOpacity;
+          if (alpha < 0.002) discard;
+          gl_FragColor = vec4(uColor, alpha);
+        }
+      `,
+    });
+    this.skyLightPillar = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.45, 0.42, 11.0, 32, 1, true),
+      pillarMat,
+    );
+    this.skyLightPillar.position.y = 13.4;
+    this.skyLightPillar.visible = false;
+    this.group.add(this.skyLightPillar);
 
     // 8. Pre-compute curated wish ornament hanging slots & populate STARTER_WISHES
     this.initWishSlots();
@@ -466,9 +574,9 @@ export class WonderTree {
 
     const giftCount = 14;
     for (let i = 0; i < giftCount; i++) {
-      // Leave a tidy scenic opening right at front center (angle 0) under the plaque
-      const frac = i / giftCount;
-      const angle = frac * Math.PI * 2 + 0.22;
+      // Leave a wide scenic opening across the front (+Z) so floating gifts never cover the "A Journey to Wonder" plaque!
+      const frac = i / (giftCount - 1);
+      const angle = 0.48 + frac * (Math.PI * 2 - 0.96);
       const r = i % 2 === 0 ? 2.42 : 2.18;
       const yBase = i % 2 === 0 ? 0.0 : 0.44;
       const [boxCol, ribCol] = palette[i % palette.length];
@@ -1094,9 +1202,17 @@ export class WonderTree {
   }
 
   /**
-   * Launches a user wish ornament along a glowing parabolic arc from the plaza up onto the Wonder Tree.
+   * Launches a multi-stage atmospheric Wish Ceremony:
+   *  1) Brief hush-dim across all 216 fairy lights + expanding golden plaza magic circle
+   *  2) Streaming bottom-to-top cascading light-up + twin ascending starlight helix ribbons
+   *  3) Crown Star peak ignition + horizontal halo shockwave + soft aurora sky pillar
+   *  4) Wish ornament glides smoothly into its permanent tree branch slot!
    */
-  public launchWishOrnament(wish: WishItem, onLanded?: () => void): void {
+  public launchWishOrnament(
+    wish: WishItem,
+    onLanded?: () => void,
+    onPeakIgnite?: () => void,
+  ): void {
     const existing = this.wishRecords.find((r) => r.wish.id === wish.id);
     if (existing) {
       this.nudgeWish(existing);
@@ -1106,7 +1222,7 @@ export class WonderTree {
 
     const slotIndex = this.allocateWishSlot();
     const slot = this.wishSlots[slotIndex];
-    const startPos = new THREE.Vector3(0, 1.45, 5.15);
+    const startPos = new THREE.Vector3(0, 1.35, 3.65);
     const endPos = slot.pos.clone();
     const midXZ = startPos.clone().lerp(endPos, 0.5);
     const controlPos = new THREE.Vector3(
@@ -1117,7 +1233,7 @@ export class WonderTree {
 
     const { group } = this.createWishOrnamentVisual(wish.style, wish.color);
     group.position.copy(startPos);
-    group.scale.setScalar(1.25);
+    group.scale.setScalar(0.35);
     this.group.add(group);
 
     this.flyingJobs.push({
@@ -1128,12 +1244,27 @@ export class WonderTree {
       endPos,
       group,
       elapsed: 0,
-      duration: 2.15,
+      duration: 3.35,
       trailTimer: 0,
+      onPeakIgnite,
+      peakFired: false,
       onLanded,
     });
-    // Trigger golden ascending celebration wave across the tree as the wish rises!
-    this.finaleTimer = Math.max(this.finaleTimer, 2.6);
+
+    // Begin atmospheric 4.8-second streaming tree light-up symphony!
+    this.wishCeremony.active = true;
+    this.wishCeremony.elapsed = 0;
+    this.wishCeremony.duration = 4.8;
+    this.wishCeremony.wishColor.set(wish.color);
+    this.wishCeremony.wishHex = wish.color;
+    this.wishCeremony.peakFired = false;
+    this.wishCeremony.onPeakIgnite = onPeakIgnite;
+
+    // Gentle celebratory wish sway on existing ornaments
+    for (const rec of this.wishRecords) {
+      rec.velX += (Math.random() - 0.5) * 2.2;
+      rec.velZ += (Math.random() - 0.5) * 2.2;
+    }
   }
 
   /**
@@ -1178,7 +1309,7 @@ export class WonderTree {
     const high = Math.max(0, Math.min(1.5, audio.high));
     const overall = Math.max(0, Math.min(1.5, audio.overall));
 
-    // Advance star finale wave timer
+    // Advance star finale wave timer & Atmospheric Streaming Wish Ceremony state
     const finaleActive = this.finaleTimer > 0;
     let finaleProgress = 0;
     if (finaleActive) {
@@ -1186,7 +1317,79 @@ export class WonderTree {
       finaleProgress = 1 - this.finaleTimer / this.finaleDuration;
     }
 
-    // 1. Animate ~216 HDR fairy bulbs with gentle twinkling + audio response + golden finale wave
+    let ceremonyDim = 1.0;
+    let ceremonyStreamFront = -1; // 0..1 ascending streaming light-up wave height
+    let ceremonyPeakGlow = 0;
+    let ceremonyAfterglow = 0;
+
+    if (this.wishCeremony.active) {
+      this.wishCeremony.elapsed += safeDt;
+      const ce = this.wishCeremony.elapsed;
+      const wc = this.wishCeremony.wishColor;
+
+      // Stage 1 (0..0.48s): Dramatic hushed candle-dim + expanding golden plaza magic circle
+      if (ce < 0.48) {
+        const k = ce / 0.48;
+        ceremonyDim = THREE.MathUtils.lerp(1.0, 0.16, Math.sin(k * Math.PI * 0.5));
+      } else if (ce < 2.48) {
+        // Stage 2 (0.48..2.48s): Streaming bottom-to-top cascading light-up!
+        ceremonyDim = 0.16;
+        const st = (ce - 0.48) / 2.0;
+        ceremonyStreamFront = st < 0.5 ? 2 * st * st : 1 - Math.pow(-2 * st + 2, 2) * 0.5;
+      } else {
+        // Stage 3 & 4 (2.48..4.8s): Crown Star peak ignition + warm serene harmonic breath
+        if (!this.wishCeremony.peakFired) {
+          this.wishCeremony.peakFired = true;
+          this.spawnLocalSparkles(new THREE.Vector3(0, 8.55, 0), '#ffe48c', 28);
+          this.spawnLocalSparkles(new THREE.Vector3(0, 8.55, 0), this.wishCeremony.wishHex, 18);
+          this.wishCeremony.onPeakIgnite?.();
+        }
+        const pt = Math.min(1, (ce - 2.48) / 2.32);
+        ceremonyStreamFront = 1.25;
+        ceremonyPeakGlow = Math.exp(-pt * 3.8);
+        ceremonyAfterglow = Math.max(0, 1 - pt);
+      }
+
+      // Animate expanding golden-wish floor magic circle on plaza (0..2.1s)
+      if (ce < 2.15) {
+        const rt = ce / 2.15;
+        const easeR = 1 - Math.pow(1 - rt, 2.5);
+        this.plazaRippleRing.visible = true;
+        this.plazaRippleRing.scale.setScalar(2.45 + easeR * 7.2);
+        this.plazaRippleMat.color.copy(wc).lerp(new THREE.Color('#ffe596'), 0.55);
+        this.plazaRippleMat.opacity = Math.sin(rt * Math.PI) * 0.58;
+      } else {
+        this.plazaRippleRing.visible = false;
+      }
+
+      // Animate Crown Star horizontal shockwave ring + soft aurora sky pillar (2.45..4.65s)
+      if (ce >= 2.45 && ce < 4.65) {
+        const ct = (ce - 2.45) / 2.2;
+        const easeC = 1 - Math.pow(1 - ct, 2.4);
+        this.crownShockRing.visible = true;
+        this.crownShockRing.scale.setScalar(0.55 + easeC * 6.8);
+        this.crownShockMat.color.copy(wc).lerp(new THREE.Color('#ffe89a'), 0.52);
+        this.crownShockMat.opacity = Math.pow(1 - ct, 1.45) * 0.72;
+
+        this.skyLightPillar.visible = true;
+        this.skyPillarUniforms.uTime.value = elapsed;
+        this.skyPillarUniforms.uColor.value.copy(wc).lerp(new THREE.Color('#ffe49e'), 0.58);
+        this.skyPillarUniforms.uOpacity.value = Math.sin(ct * Math.PI) * 0.28;
+      } else {
+        this.crownShockRing.visible = false;
+        this.skyLightPillar.visible = false;
+      }
+
+      if (ce >= this.wishCeremony.duration) {
+        this.wishCeremony.active = false;
+        this.plazaRippleRing.visible = false;
+        this.crownShockRing.visible = false;
+        this.skyLightPillar.visible = false;
+      }
+    }
+
+    // 1. Animate ~216 HDR fairy bulbs with twinkling + audio response + TRUE STREAMING LIGHT-UP!
+    const wc = this.wishCeremony.wishColor;
     for (let i = 0; i < this.fairyMeta.length; i++) {
       const m = this.fairyMeta[i];
       const twinkle = 0.78 + 0.28 * Math.sin(elapsed * m.speed + m.phase);
@@ -1194,22 +1397,57 @@ export class WonderTree {
       const bassSwell = bass * 0.42;
 
       let mult = twinkle + highShimmer + bassSwell;
-      let goldWave = 0;
+      let r = m.baseR * mult;
+      let g = m.baseG * mult;
+      let b = m.baseB * mult;
 
-      if (finaleActive) {
+      if (this.wishCeremony.active) {
+        // Height normalized 0 (bottom) .. 1 (crown) with gentle spiral angular lead!
+        const angleNorm = ((m.angle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) / (Math.PI * 2);
+        const normH = THREE.MathUtils.clamp((m.y - 1.0) / 6.9, 0, 1);
+        const spiralH = THREE.MathUtils.clamp(normH + (angleNorm - 0.5) * 0.055, 0, 1);
+
+        if (ceremonyStreamFront < 0) {
+          // Stage 1: Hushed warm candle-dim before ignition
+          r *= ceremonyDim;
+          g *= ceremonyDim;
+          b *= ceremonyDim;
+        } else if (ceremonyStreamFront <= 1.05) {
+          // Stage 2: Streaming bottom-to-top sequential ignition wave!
+          if (spiralH > ceremonyStreamFront + 0.04) {
+            r *= 0.16;
+            g *= 0.16;
+            b *= 0.16;
+          } else {
+            const distBehind = Math.max(0, ceremonyStreamFront - spiralH);
+            const crest = Math.exp(-distBehind * distBehind * 48.0);
+            const litScale = 1.24 + crest * 0.85;
+            r = m.baseR * litScale + (wc.r * 0.95 + 0.65) * crest;
+            g = m.baseG * litScale + (wc.g * 0.95 + 0.52) * crest;
+            b = m.baseB * litScale + (wc.b * 0.95 + 0.26) * crest;
+          }
+        } else {
+          // Stage 3 & 4: Full-tree warm celebratory breath with wish-color harmonic shimmer!
+          const breathWave = 0.5 + 0.5 * Math.sin(elapsed * 5.2 - normH * 5.5);
+          const glowLift = 1 + ceremonyAfterglow * (0.34 + breathWave * 0.24) + ceremonyPeakGlow * 0.45;
+          r = r * glowLift + wc.r * ceremonyAfterglow * 0.42;
+          g = g * glowLift + wc.g * ceremonyAfterglow * 0.42;
+          b = b * glowLift + wc.b * ceremonyAfterglow * 0.42;
+        }
+      } else if (finaleActive) {
         // Cascading golden wave sweeping top -> bottom -> top
-        const normH = (m.y - 1.0) / 7.0; // 0 bottom .. 1 top
+        const normH = (m.y - 1.0) / 7.0;
         const waveCenter =
           finaleProgress < 0.55
             ? 1 - (finaleProgress / 0.55) * 1.15
             : ((finaleProgress - 0.55) / 0.45) * 1.15;
         const dist = Math.abs(normH - waveCenter);
-        goldWave = Math.exp(-dist * dist * 16) * 2.4;
+        const goldWave = Math.exp(-dist * dist * 16) * 2.1;
+        r += goldWave * 1.35;
+        g += goldWave * 1.05;
+        b += goldWave * 0.45;
       }
 
-      const r = m.baseR * mult + goldWave * 1.45;
-      const g = m.baseG * mult + goldWave * 1.15;
-      const b = m.baseB * mult + goldWave * 0.48;
       this.tmpColor.setRGB(r, g, b);
       this.fairyInstanced.setColorAt(i, this.tmpColor);
     }
@@ -1218,30 +1456,48 @@ export class WonderTree {
     }
 
     // 2. Animate curved "A Journey to Wonder" plaque warm pulse
-    const plaquePulse = 0.46 + Math.sin(elapsed * 2.1) * 0.05 + bass * 0.14 + (finaleActive ? 0.25 : 0);
+    const plaquePulse =
+      0.46 +
+      Math.sin(elapsed * 2.1) * 0.05 +
+      bass * 0.14 +
+      (finaleActive ? 0.22 : 0) +
+      ceremonyAfterglow * 0.28;
     this.plaqueMat.emissiveIntensity = plaquePulse;
 
     // 3. Animate golden 3D Star Crown, halo sprite & orbiting beads
-    const starSpinBoost = finaleActive ? Math.sin(finaleProgress * Math.PI) * 5.2 : 0;
+    const starSpinBoost =
+      (finaleActive ? Math.sin(finaleProgress * Math.PI) * 5.2 : 0) +
+      ceremonyPeakGlow * 7.5 +
+      ceremonyAfterglow * 2.2;
     this.starGroup.rotation.y += safeDt * (0.58 + overall * 0.45 + starSpinBoost);
-    this.starOrbitRing.rotation.y -= safeDt * (1.2 + high * 0.9);
+    this.starOrbitRing.rotation.y -= safeDt * (1.2 + high * 0.9 + ceremonyAfterglow * 2.4);
     this.starOrbitRing.rotation.z = Math.sin(elapsed * 1.4) * 0.25;
 
     const starBeatScale =
       1 +
       Math.sin(elapsed * 2.8) * 0.035 +
       bass * 0.08 +
-      (finaleActive ? Math.sin(finaleProgress * Math.PI) * 0.28 : 0);
+      (finaleActive ? Math.sin(finaleProgress * Math.PI) * 0.28 : 0) +
+      ceremonyPeakGlow * 0.36;
     this.starGroup.scale.setScalar(starBeatScale);
 
-    const haloPulse = 1.65 + Math.sin(elapsed * 3.1) * 0.14 + overall * 0.28 + (finaleActive ? 0.72 : 0);
+    const haloPulse =
+      1.65 +
+      Math.sin(elapsed * 3.1) * 0.14 +
+      overall * 0.28 +
+      (finaleActive ? 0.72 : 0) +
+      ceremonyPeakGlow * 1.05;
     this.starHaloSprite.scale.set(haloPulse, haloPulse, 1);
     this.starHaloSprite.material.rotation = elapsed * 0.24;
-    this.starHaloSprite.material.opacity = Math.min(0.75, 0.42 + bass * 0.12 + (finaleActive ? 0.22 : 0));
+    this.starHaloSprite.material.opacity = Math.min(
+      0.85,
+      0.42 + bass * 0.12 + (finaleActive ? 0.22 : 0) + ceremonyPeakGlow * 0.36,
+    );
 
-    const crownRadiant = 1 + bass * 0.25 + (finaleActive ? 0.55 : 0);
+    const crownRadiant = 1 + bass * 0.25 + (finaleActive ? 0.55 : 0) + ceremonyPeakGlow * 0.65;
     this.starCoreMat.color.setRGB(1.65 * crownRadiant, 1.35 * crownRadiant, 0.68 * crownRadiant);
-    this.starOuterMat.emissiveIntensity = 0.72 + bass * 0.3 + (finaleActive ? 0.65 : 0);
+    this.starOuterMat.emissiveIntensity =
+      0.72 + bass * 0.3 + (finaleActive ? 0.65 : 0) + ceremonyPeakGlow * 0.7;
 
     // 4. Animate hanging Wish Ornaments (damped pendulum physics + gentle breeze + emissive shimmer)
     const pendK = 24;
@@ -1266,51 +1522,84 @@ export class WonderTree {
         rec.hover * 1.15 +
         Math.sin(elapsed * 2.4 + rec.seedIndex) * 0.1 +
         overall * 0.25 +
-        (finaleActive ? 0.6 : 0);
+        (finaleActive ? 0.6 : 0) +
+        ceremonyAfterglow * 0.55;
     }
 
-    // 5. Grand Spiral Wish Ceremony: ascending 1.5-turn helical flight around the tree with starlight trail!
+    // 5. Atmospheric Multi-Stage Spiral Wish Flight (gather -> twin-helix stream to Crown Star -> glide to branch!)
     for (let i = this.flyingJobs.length - 1; i >= 0; i--) {
       const job = this.flyingJobs[i];
       job.elapsed += safeDt;
-      const rawT = Math.min(1, job.elapsed / job.duration);
-      const t = rawT < 0.5 ? 2 * rawT * rawT : 1 - Math.pow(-2 * rawT + 2, 2) * 0.5;
+      const je = job.elapsed;
 
-      const endAngle = Math.atan2(job.endPos.x, job.endPos.z);
-      const spiralAngle = endAngle - (1 - t) * Math.PI * 3.0; // 1.5 sweeping festive turns around tree
-      const endR = Math.hypot(job.endPos.x, job.endPos.z);
-      const spiralR =
-        THREE.MathUtils.lerp(3.45, endR, t) + Math.sin(rawT * Math.PI) * 0.85;
-      const spiralY =
-        THREE.MathUtils.lerp(job.startPos.y, job.endPos.y, t) +
-        Math.sin(rawT * Math.PI) * 1.45;
+      if (je < 0.48) {
+        // Stage 1: Luminous orb gathers energy smoothly in front of tree base
+        const k = je / 0.48;
+        const ease = 1 - Math.pow(1 - k, 3);
+        job.group.position.set(0, 1.1 + ease * 0.35, 3.65 - ease * 0.6);
+        job.group.scale.setScalar(0.35 + ease * 1.15);
+        job.group.rotation.y += safeDt * 4.5;
+      } else if (je < 2.48) {
+        // Stage 2: Twin-helix ascending ribbon riding right on the streaming light-up wave up to y = 8.55!
+        const st = (je - 0.48) / 2.0;
+        const ease = st < 0.5 ? 2 * st * st : 1 - Math.pow(-2 * st + 2, 2) * 0.5;
+        const y = THREE.MathUtils.lerp(1.25, 8.55, ease);
+        const r = this.sampleTreeRadius(Math.min(7.8, y)) * 1.18 + 0.42 * (1 - ease * 0.65);
+        const angle = ease * Math.PI * 4.0; // 2 full sweeping turns around the tree
 
-      job.group.position.set(
-        Math.sin(spiralAngle) * spiralR,
-        spiralY,
-        Math.cos(spiralAngle) * spiralR,
-      );
-      job.group.rotation.y += safeDt * 8.5;
-      const flyScale = 1.38 - t * 0.38 + Math.sin(rawT * Math.PI) * 0.35;
-      job.group.scale.setScalar(flyScale);
+        job.group.position.set(Math.sin(angle) * r, y, Math.cos(angle) * r);
+        job.group.rotation.y += safeDt * 9.5;
+        job.group.scale.setScalar(1.45 - ease * 0.22 + Math.sin(st * Math.PI) * 0.25);
 
-      job.trailTimer += safeDt;
-      if (job.trailTimer >= 0.028) {
-        job.trailTimer = 0;
-        this.spawnLocalSparkles(job.group.position, job.wish.color, 3);
-        if (Math.random() < 0.45) {
-          this.spawnLocalSparkles(job.group.position, '#7ad4ff', 1);
+        // Emit twin-strand golden & wish-color luminous helix trail!
+        job.trailTimer += safeDt;
+        if (job.trailTimer >= 0.022) {
+          job.trailTimer = 0;
+          this.spawnLocalSparkles(job.group.position, job.wish.color, 3);
+          // Opposite-side mirror twin-ribbon sparkle!
+          const mirrorPos = new THREE.Vector3(
+            Math.sin(angle + Math.PI) * r,
+            Math.max(1.1, y - 0.22),
+            Math.cos(angle + Math.PI) * r,
+          );
+          this.spawnLocalSparkles(mirrorPos, '#ffe494', 2);
+          if (Math.random() < 0.5) {
+            this.spawnLocalSparkles(job.group.position, '#72d6ff', 1);
+          }
         }
-      }
+      } else {
+        // Stage 3: Gracefully arcs from the ignited Crown Star down onto its permanent branch slot!
+        const lt = Math.min(1, (je - 2.48) / Math.max(0.4, job.duration - 2.48));
+        const ease = 1 - Math.pow(1 - lt, 3);
+        const apexPos = new THREE.Vector3(0, 8.55, 0.35);
+        const midX = job.endPos.x * 1.35;
+        const midZ = job.endPos.z * 1.35;
+        const midY = (8.55 + job.endPos.y) * 0.5 + 0.9;
 
-      if (rawT >= 1) {
-        this.group.remove(job.group);
-        const rec = this.attachWishToSlot(job.wish, job.slotIndex);
-        this.nudgeWish(rec);
-        this.spawnLocalSparkles(job.endPos, job.wish.color, 20);
-        this.spawnLocalSparkles(new THREE.Vector3(0, 8.55, 0), '#ffe082', 18);
-        job.onLanded?.();
-        this.flyingJobs.splice(i, 1);
+        const inv = 1 - ease;
+        job.group.position.set(
+          inv * inv * apexPos.x + 2 * inv * ease * midX + ease * ease * job.endPos.x,
+          inv * inv * apexPos.y + 2 * inv * ease * midY + ease * ease * job.endPos.y,
+          inv * inv * apexPos.z + 2 * inv * ease * midZ + ease * ease * job.endPos.z,
+        );
+        job.group.rotation.y += safeDt * 6.0;
+        job.group.scale.setScalar(1.25 - ease * 0.25);
+
+        job.trailTimer += safeDt;
+        if (job.trailTimer >= 0.032) {
+          job.trailTimer = 0;
+          this.spawnLocalSparkles(job.group.position, job.wish.color, 2);
+        }
+
+        if (lt >= 1) {
+          this.group.remove(job.group);
+          const rec = this.attachWishToSlot(job.wish, job.slotIndex);
+          this.nudgeWish(rec);
+          this.spawnLocalSparkles(job.endPos, job.wish.color, 22);
+          this.spawnLocalSparkles(job.endPos, '#ffe494', 12);
+          job.onLanded?.();
+          this.flyingJobs.splice(i, 1);
+        }
       }
     }
 

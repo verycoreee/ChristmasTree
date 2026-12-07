@@ -36,6 +36,29 @@ interface FloatingEmoteSprite {
   swayPhase: number;
 }
 
+interface WishSkyLantern {
+  group: THREE.Group;
+  haloMat: THREE.SpriteMaterial;
+  coreMat: THREE.MeshBasicMaterial;
+  age: number;
+  maxAge: number;
+  riseSpeed: number;
+  driftX: number;
+  driftZ: number;
+  swayPhase: number;
+}
+
+interface ShootingStar {
+  group: THREE.Group;
+  trailMat: THREE.MeshBasicMaterial;
+  headMat: THREE.MeshBasicMaterial;
+  startPos: THREE.Vector3;
+  endPos: THREE.Vector3;
+  delay: number;
+  age: number;
+  duration: number;
+}
+
 const STAR_COUNT = 920;
 const SNOW_COUNT = 520;
 const SPARKLE_POOL_SIZE = 960;
@@ -115,8 +138,11 @@ export class TownAtmosphere {
 
   private readonly scheduledFireworks: ScheduledFirework[] = [];
   private readonly floatingEmotes: FloatingEmoteSprite[] = [];
+  private readonly skyLanterns: WishSkyLantern[] = [];
+  private readonly shootingStars: ShootingStar[] = [];
   private readonly heartTex: THREE.CanvasTexture;
   private readonly starEmoteTex: THREE.CanvasTexture;
+  private readonly lanternGlowTex: THREE.CanvasTexture;
   private magicFloatTarget = 1;
   private magicFloatAmount = 1;
   private readonly tmpColor = new THREE.Color();
@@ -193,6 +219,7 @@ export class TownAtmosphere {
     };
     this.heartTex = this.createHeartEmoteTexture();
     this.starEmoteTex = this.createStarEmoteTexture();
+    this.lanternGlowTex = this.createLanternGlowTexture();
     this.buildSparkleSystem();
 
     // Sync initial mood targets cleanly
@@ -369,10 +396,219 @@ export class TownAtmosphere {
     // 5. Pooled 3D Sparkles physics & GPU buffer sync
     this.updateSparkles(elapsed, safeDt);
 
-    // 6. Smooth magic float blend & 3D floating hearts/stars emotes
+    // 6. Smooth magic float blend, 3D hearts/stars, rising Wish Sky-Lanterns & Shooting Stars
     this.magicFloatAmount +=
       (this.magicFloatTarget - this.magicFloatAmount) * (1 - Math.exp(-safeDt * 3.2));
     this.updateFloatingEmotes(elapsed, safeDt);
+    this.updateWishLanternsAndMeteors(elapsed, safeDt);
+  }
+
+  /**
+   * Launches a dreamy atmospheric wish celebration across the starry sky:
+   *  - 5 warm glowing Wish Sky-Lanterns drifting gently upward toward the moon
+   *  - 3 graceful Shooting Stars streaking across the upper night dome
+   *  - 3 soft romantic wish-tinted fireworks flanking the Christmas tree
+   */
+  public triggerWishAtmosphereShow(wishColorHex: string): void {
+    const wishCol = new THREE.Color(wishColorHex);
+    const lanternCol = new THREE.Color('#ffcf78').lerp(wishCol, 0.28);
+
+    // 1. Spawn 5 glowing warm Wish Sky-Lanterns rising gracefully from around the tree
+    for (let i = 0; i < 5; i++) {
+      const lanternGroup = new THREE.Group();
+      const angle = (i / 5) * Math.PI * 2 + 0.4 + Math.random() * 0.35;
+      const radius = 2.6 + Math.random() * 2.1;
+      lanternGroup.position.set(
+        Math.cos(angle) * radius,
+        2.6 + Math.random() * 1.6,
+        Math.sin(angle) * radius
+      );
+
+      const coreMat = new THREE.MeshBasicMaterial({
+        color: lanternCol.clone().multiplyScalar(1.35),
+        transparent: true,
+        opacity: 0,
+        toneMapped: false,
+      });
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.13, 0.34, 10), coreMat);
+      lanternGroup.add(body);
+
+      const rimMat = new THREE.MeshBasicMaterial({ color: '#b87a32' });
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.018, 6, 14), rimMat);
+      rim.rotation.x = Math.PI / 2;
+      rim.position.y = -0.17;
+      lanternGroup.add(rim);
+
+      const haloMat = new THREE.SpriteMaterial({
+        map: this.lanternGlowTex,
+        color: lanternCol,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const halo = new THREE.Sprite(haloMat);
+      halo.scale.set(1.35, 1.35, 1);
+      lanternGroup.add(halo);
+
+      this.group.add(lanternGroup);
+      this.skyLanterns.push({
+        group: lanternGroup,
+        haloMat,
+        coreMat,
+        age: 0,
+        maxAge: 6.8 + Math.random() * 1.8,
+        riseSpeed: 0.78 + Math.random() * 0.32,
+        driftX: (Math.random() - 0.35) * 0.32,
+        driftZ: -0.25 - Math.random() * 0.25,
+        swayPhase: Math.random() * Math.PI * 2,
+      });
+    }
+
+    // 2. Spawn 3 graceful Shooting Stars streaking across the upper night sky dome!
+    const meteorArcs: Array<{ start: [number, number, number]; end: [number, number, number]; delay: number }> = [
+      { start: [-26, 22, -26], end: [12, 12, -28], delay: 0.05 },
+      { start: [24, 24, -24], end: [-10, 14, -29], delay: 0.78 },
+      { start: [-18, 25, -27], end: [20, 15, -24], delay: 1.52 },
+    ];
+
+    for (const arc of meteorArcs) {
+      const mGroup = new THREE.Group();
+      const headMat = new THREE.MeshBasicMaterial({
+        color: new THREE.Color('#fff9e6'),
+        transparent: true,
+        opacity: 0,
+        toneMapped: false,
+      });
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), headMat);
+      mGroup.add(head);
+
+      const trailMat = new THREE.MeshBasicMaterial({
+        color: new THREE.Color('#ffe596').lerp(wishCol, 0.35),
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        toneMapped: false,
+      });
+      const trail = new THREE.Mesh(new THREE.ConeGeometry(0.12, 4.6, 8, 1, true), trailMat);
+      trail.rotation.x = Math.PI / 2;
+      trail.position.z = -2.3;
+      mGroup.add(trail);
+
+      mGroup.visible = false;
+      this.group.add(mGroup);
+
+      this.shootingStars.push({
+        group: mGroup,
+        trailMat,
+        headMat,
+        startPos: new THREE.Vector3(...arc.start),
+        endPos: new THREE.Vector3(...arc.end),
+        delay: arc.delay,
+        age: 0,
+        duration: 1.05,
+      });
+    }
+
+    // 3. Soft romantic flanking wish-colored fireworks high in the night sky!
+    this.scheduledFireworks.push(
+      {
+        delay: 0.12,
+        origin: new THREE.Vector3(-4.4, 10.6, -2.6),
+        palette: [wishColorHex, '#ffe494', '#fff8e8'],
+        count: 68,
+        speedScale: 1.24,
+      },
+      {
+        delay: 0.56,
+        origin: new THREE.Vector3(4.6, 10.8, -2.2),
+        palette: ['#ffe69c', wishColorHex, '#72d6ff'],
+        count: 72,
+        speedScale: 1.28,
+      },
+      {
+        delay: 1.08,
+        origin: new THREE.Vector3(0.0, 11.4, -1.6),
+        palette: [wishColorHex, '#ffe89c', '#ffffff', '#ff85b3'],
+        count: 82,
+        speedScale: 1.38,
+      }
+    );
+  }
+
+  private createLanternGlowTexture(): THREE.CanvasTexture {
+    const size = 128;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      const grad = ctx.createRadialGradient(size / 2, size / 2, 2, size / 2, size / 2, size / 2);
+      grad.addColorStop(0, 'rgba(255, 248, 214, 0.92)');
+      grad.addColorStop(0.38, 'rgba(255, 204, 104, 0.45)');
+      grad.addColorStop(0.75, 'rgba(255, 168, 66, 0.12)');
+      grad.addColorStop(1, 'rgba(255, 148, 42, 0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, size, size);
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  private updateWishLanternsAndMeteors(elapsed: number, dt: number): void {
+    for (let i = this.skyLanterns.length - 1; i >= 0; i--) {
+      const l = this.skyLanterns[i];
+      l.age += dt;
+      if (l.age >= l.maxAge) {
+        this.group.remove(l.group);
+        l.coreMat.dispose();
+        l.haloMat.dispose();
+        this.skyLanterns.splice(i, 1);
+        continue;
+      }
+      const t = l.age / l.maxAge;
+      const fadeIn = Math.min(1, l.age / 0.65);
+      const fadeOut = t > 0.72 ? Math.max(0, (1 - t) / 0.28) : 1;
+      const alpha = fadeIn * fadeOut;
+
+      l.group.position.x += (l.driftX + Math.sin(elapsed * 1.4 + l.swayPhase) * 0.18) * dt;
+      l.group.position.y += l.riseSpeed * dt;
+      l.group.position.z += (l.driftZ + Math.cos(elapsed * 1.2 + l.swayPhase) * 0.14) * dt;
+      l.group.rotation.z = Math.sin(elapsed * 1.8 + l.swayPhase) * 0.1;
+      l.group.rotation.y += dt * 0.55;
+
+      const flicker = 0.88 + 0.12 * Math.sin(elapsed * 7.5 + l.swayPhase);
+      l.coreMat.opacity = alpha * 0.94;
+      l.haloMat.opacity = alpha * 0.62 * flicker;
+    }
+
+    for (let i = this.shootingStars.length - 1; i >= 0; i--) {
+      const m = this.shootingStars[i];
+      if (m.delay > 0) {
+        m.delay -= dt;
+        continue;
+      }
+      m.group.visible = true;
+      m.age += dt;
+      if (m.age >= m.duration) {
+        this.group.remove(m.group);
+        m.headMat.dispose();
+        m.trailMat.dispose();
+        this.shootingStars.splice(i, 1);
+        continue;
+      }
+      const t = m.age / m.duration;
+      const ease = 1 - Math.pow(1 - t, 1.6);
+      m.group.position.lerpVectors(m.startPos, m.endPos, ease);
+      m.group.lookAt(m.endPos);
+
+      const env = Math.sin(t * Math.PI);
+      m.headMat.opacity = env * 0.95;
+      m.trailMat.opacity = env * 0.68;
+    }
   }
 
   public setMagicFloat(active: boolean): void {

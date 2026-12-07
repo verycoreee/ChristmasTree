@@ -482,15 +482,27 @@ export class AudioEngine {
     void this.ensureContext().then(() => {
       if (!this.ctx || !this.sfxGain) return;
       const t = this.ctx.currentTime;
-      // Sweeping 2.15s celestial harp spiral synced with Grand Wish Ceremony
-      const notes = [67, 71, 74, 76, 79, 83, 86, 88, 91];
-      notes.forEach((m, i) => {
-        this.triggerFeltPianoNote(m, t + i * 0.16, 0.16, 1.8, this.sfxGain!);
+
+      // 1. Moment of reverence (0.0s): warm low velvet bell as tree lights hush down
+      this.triggerFeltPianoNote(55, t, 0.22, 2.2, this.sfxGain);
+      this.triggerFeltPianoNote(62, t + 0.08, 0.16, 2.0, this.sfxGain);
+
+      // 2. Streaming bottom-to-top cascading harp arpeggio (0.45s -> 2.40s)
+      const streamNotes = [60, 64, 67, 69, 72, 74, 76, 79, 81, 84, 86, 88, 91, 93];
+      streamNotes.forEach((m, i) => {
+        const dt = 0.45 + i * 0.145;
+        this.triggerFeltPianoNote(m, t + dt, 0.145 + i * 0.004, 1.85, this.sfxGain!);
       });
-      // Grand warm chord on landing at 2.1s
-      this.triggerFeltPianoNote(79, t + 2.08, 0.22, 2.5, this.sfxGain);
-      this.triggerFeltPianoNote(83, t + 2.11, 0.2, 2.5, this.sfxGain);
-      this.triggerFeltPianoNote(91, t + 2.14, 0.24, 2.7, this.sfxGain);
+
+      // 3. Crown Star Peak Ignition shimmer chord (2.48s): lush major-9th celesta bloom
+      const peakChord = [60, 67, 72, 76, 79, 83, 86, 91, 96];
+      peakChord.forEach((m, i) => {
+        this.triggerFeltPianoNote(m, t + 2.48 + i * 0.032, 0.19, 3.1, this.sfxGain!);
+      });
+
+      // 4. Gentle resolution sparkle chime as ornament settles onto its branch (3.32s)
+      this.triggerFeltPianoNote(84, t + 3.3, 0.16, 2.1, this.sfxGain);
+      this.triggerFeltPianoNote(91, t + 3.38, 0.18, 2.4, this.sfxGain);
     });
   }
 

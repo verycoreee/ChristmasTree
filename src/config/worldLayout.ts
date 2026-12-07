@@ -195,16 +195,16 @@ export const SHARD_DEFINITIONS: ShardDefinition[] = [
 
 export const CAMERA_PRESETS: Record<string, CameraFocusTarget> = {
   dioramaDefault: {
-    position: [0.0, 11.4, 20.6],
-    target: [0.0, 3.0, 0.2],
+    position: [-1.3, 7.2, 18.8],
+    target: [0.0, 3.8, 0.0],
   },
   dioramaMobile: {
-    position: [0.0, 12.8, 24.4],
-    target: [0.0, 2.8, 0.2],
+    position: [-1.2, 8.2, 22.8],
+    target: [0.0, 3.6, 0.0],
   },
   wonderTree: {
-    position: [0.4, 5.2, 9.6],
-    target: [0.0, 4.3, 0.0],
+    position: [-1.0, 7.0, 17.8],
+    target: [0.0, 4.15, 0.0],
   },
   owlBakery: {
     position: [-1.2, 4.6, 0.5],

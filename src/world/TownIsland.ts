@@ -67,6 +67,7 @@ interface StreetLampRig {
   phase: number;
   colorIndex: number;
   flash: number;
+  waveDelay: number;
 }
 
 interface PlazaSnowballRig {
@@ -1185,6 +1186,7 @@ export class TownIsland {
         phase: idx * 1.17 + 0.4,
         colorIndex: 0,
         flash: 0,
+        waveDelay: -1,
       });
     });
   }
@@ -1493,6 +1495,23 @@ export class TownIsland {
     return this.lamps.filter((l) => l.colorIndex !== 0).length;
   }
 
+  /**
+   * Sweeps a romantic sequential streaming flash wave clockwise around all 6 plaza street lamps
+   * and gently accelerates both Orbital Starlight Trees during a Wish Ceremony!
+   */
+  public triggerLampWave(): void {
+    const order = [0, 2, 4, 5, 3, 1];
+    order.forEach((lampIdx, step) => {
+      const lamp = this.lamps[lampIdx];
+      if (lamp) {
+        lamp.waveDelay = step * 0.22;
+      }
+    });
+    for (const ring of this.orbitalRings) {
+      ring.boostSpeed = Math.max(ring.boostSpeed, 4.6);
+    }
+  }
+
   public pokeFloatingToy(
     target: THREE.Object3D,
   ): { worldPos: THREE.Vector3; label: string; accentHex: string; noteIndex: number } | null {
@@ -1747,24 +1766,31 @@ export class TownIsland {
       bauble.material.emissiveIntensity = 0.12 + bauble.flash * 0.55 + audioBoost * 0.08;
     }
 
-    // 3. Animate Vintage Brass Street Lamps gentle warm flicker & clickable festive color magic
+    // 3. Animate Vintage Brass Street Lamps gentle warm flicker, clickable color magic & ceremony wave
     for (const lamp of this.lamps) {
-      lamp.flash = Math.max(0, lamp.flash - safeDt * 2.6);
+      if (lamp.waveDelay >= 0) {
+        lamp.waveDelay -= safeDt;
+        if (lamp.waveDelay <= 0) {
+          lamp.waveDelay = -1;
+          lamp.flash = 1.35;
+        }
+      }
+      lamp.flash = Math.max(0, lamp.flash - safeDt * 1.85);
       const mode = LAMP_COLOR_MODES[lamp.colorIndex] ?? LAMP_COLOR_MODES[0];
       const flicker =
         1.0 +
         Math.sin(elapsed * 3.4 + lamp.phase) * 0.04 +
         Math.sin(elapsed * 7.8 + lamp.phase * 1.9) * 0.02 +
         audioBoost * 0.12 +
-        lamp.flash * 0.35;
+        lamp.flash * 0.42;
       lamp.coreMat.color.setRGB(
         mode.rgb[0] * flicker,
         mode.rgb[1] * flicker,
         mode.rgb[2] * flicker,
       );
-      const haloSize = 0.82 + flicker * 0.08 + lamp.flash * 0.36;
+      const haloSize = 0.82 + flicker * 0.08 + lamp.flash * 0.46;
       lamp.haloSprite.scale.set(haloSize, haloSize, 1);
-      lamp.haloSprite.material.opacity = Math.min(0.62, 0.34 + flicker * 0.05 + lamp.flash * 0.18);
+      lamp.haloSprite.material.opacity = Math.min(0.72, 0.34 + flicker * 0.05 + lamp.flash * 0.24);
     }
 
     // 4. Animate Peace Apple Tree canopy shake + picked/regrowing apples (+ gentle float!)

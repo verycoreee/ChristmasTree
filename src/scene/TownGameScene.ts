@@ -352,30 +352,44 @@ export class TownGameScene {
   }
 
   public launchWishOrnament(wish: WishItem, onLanded?: () => void): void {
-    if (this.getCameraMode() === 'diorama') {
-      this.cameraDirector.focusDioramaTarget(CAMERA_PRESETS.wonderTree);
-    }
+    // Frame the full heroic tree + moon + sky lanterns cleanly without clipping the crown star!
+    this.cameraDirector.focusDioramaTarget(CAMERA_PRESETS.wonderTree);
+
+    // Stage 1 launch sparkles + sequential clockwise plaza street lamp streaming wave
     this.atmosphere.emitSparkles(
-      new THREE.Vector3(0, 1.8, 3.8),
-      28,
+      new THREE.Vector3(0, 1.35, 3.65),
+      32,
       [wish.color, '#72d6ff', '#ffe894'],
-      1.0
+      1.05
     );
-    this.wonderTree.launchWishOrnament(wish, () => {
-      this.atmosphere.emitSparkles(
-        new THREE.Vector3(0, 4.6, 1.5),
-        46,
-        [wish.color, '#ffe494', '#72d6ff', '#ffffff'],
-        1.25
-      );
-      this.atmosphere.emitSparkles(
-        new THREE.Vector3(0, 8.6, 0),
-        42,
-        ['#ffe894', '#ffb84d', '#ffffff'],
-        1.3
-      );
-      onLanded?.();
-    });
+    this.townIsland.triggerLampWave();
+
+    this.wonderTree.launchWishOrnament(
+      wish,
+      () => {
+        // Stage 4: Wish ornament lands gently on its branch with 3D hearts & sparkles!
+        this.hero.triggerCelebrate();
+        this.atmosphere.emitSparkles(
+          new THREE.Vector3(0, 4.6, 1.5),
+          48,
+          [wish.color, '#ffe494', '#72d6ff', '#ffffff'],
+          1.25
+        );
+        this.atmosphere.emitHeartStarBurst(new THREE.Vector3(0, 4.2, 2.2), 10);
+        onLanded?.();
+      },
+      () => {
+        // Stage 3 (Crown Star Peak Ignition!): Sky Lanterns + Shooting Stars + Wish Fireworks!
+        this.atmosphere.emitSparkles(
+          new THREE.Vector3(0, 8.55, 0),
+          72,
+          [wish.color, '#ffe894', '#ffb84d', '#72d6ff', '#ffffff'],
+          1.45
+        );
+        this.atmosphere.triggerWishAtmosphereShow(wish.color);
+        this.townIsland.triggerLampWave();
+      }
+    );
   }
 
   public bounceMysteryBauble(): void {

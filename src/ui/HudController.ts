@@ -107,6 +107,9 @@ export class HudController {
   private wishCardAuthorEl!: HTMLElement;
   private wishCardDotEl!: HTMLElement;
   private wishModalBackdropEl!: HTMLElement;
+  private wishBannerEl!: HTMLElement;
+  private wishBannerTextEl!: HTMLElement;
+  private wishBannerAuthorEl!: HTMLElement;
   private toastEl!: HTMLElement;
   private trailLabelEl!: HTMLElement;
   private magicFloatBtnEl!: HTMLButtonElement;
@@ -125,6 +128,7 @@ export class HudController {
   private activeDialogAction: (() => void) | null = null;
 
   private toastTimer: number | null = null;
+  private wishBannerTimer: number | null = null;
   private countdownTimer: number | null = null;
   private hintTimer: number | null = null;
   private shardPulseTimer: number | null = null;
@@ -333,6 +337,19 @@ export class HudController {
     }, 2800);
   }
 
+  public showWishCeremonyBanner(wish: WishItem): void {
+    this.wishBannerTextEl.textContent = `“${wish.text}”`;
+    this.wishBannerAuthorEl.textContent = `— ${wish.author || '冬夜小旅人'}`;
+    this.wishBannerEl.style.setProperty('--wish-glow', wish.color);
+    this.wishBannerEl.classList.remove('is-visible');
+    void this.wishBannerEl.offsetWidth;
+    this.wishBannerEl.classList.add('is-visible');
+    if (this.wishBannerTimer !== null) clearTimeout(this.wishBannerTimer);
+    this.wishBannerTimer = window.setTimeout(() => {
+      this.wishBannerEl.classList.remove('is-visible');
+    }, 5200);
+  }
+
   public openWishModal(): void {
     this.hideDialog();
     this.wishCardEl.classList.remove('is-visible');
@@ -348,6 +365,7 @@ export class HudController {
     if (this.countdownTimer !== null) clearInterval(this.countdownTimer);
     if (this.hintTimer !== null) clearTimeout(this.hintTimer);
     if (this.toastTimer !== null) clearTimeout(this.toastTimer);
+    if (this.wishBannerTimer !== null) clearTimeout(this.wishBannerTimer);
     if (this.shardPulseTimer !== null) clearTimeout(this.shardPulseTimer);
     window.removeEventListener('keydown', this.handleKeyDownBound);
   }
@@ -572,6 +590,18 @@ export class HudController {
         </form>
       </div>
 
+      <div class="wish-ceremony-banner" data-el="wish-ceremony-banner" aria-live="polite">
+        <div class="wish-ceremony-eyebrow">
+          <span class="wish-ceremony-line"></span>
+          ${ICONS.starSolid}
+          <span>STARLIGHT WISH ASCENDING</span>
+          ${ICONS.starSolid}
+          <span class="wish-ceremony-line"></span>
+        </div>
+        <p class="wish-ceremony-quote" data-el="wish-banner-text"></p>
+        <span class="wish-ceremony-author" data-el="wish-banner-author"></span>
+      </div>
+
       <div class="hud-toast glass-elevated" data-el="toast" role="status"></div>
     `;
 
@@ -601,6 +631,9 @@ export class HudController {
     this.wishCardAuthorEl = this.root.querySelector('[data-el="wish-card-author"]')!;
     this.wishCardDotEl = this.root.querySelector('[data-el="wish-card-dot"]')!;
     this.wishModalBackdropEl = this.root.querySelector('[data-el="wish-modal-backdrop"]')!;
+    this.wishBannerEl = this.root.querySelector('[data-el="wish-ceremony-banner"]')!;
+    this.wishBannerTextEl = this.root.querySelector('[data-el="wish-banner-text"]')!;
+    this.wishBannerAuthorEl = this.root.querySelector('[data-el="wish-banner-author"]')!;
     this.toastEl = this.root.querySelector('[data-el="toast"]')!;
     this.trailLabelEl = this.root.querySelector('[data-el="trail-label"]')!;
     this.magicFloatBtnEl = this.root.querySelector('[data-el="magic-float-btn"]')!;

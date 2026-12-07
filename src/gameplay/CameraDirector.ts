@@ -6,7 +6,7 @@ import { CameraFocusTarget, CameraMode } from '../types/gameContracts';
 const DIORAMA_MIN_DISTANCE = 7.0;
 const DIORAMA_MAX_DISTANCE = 27.0;
 const DIORAMA_MIN_POLAR = Math.PI * 0.14;
-const DIORAMA_MAX_POLAR = Math.PI * 0.45;
+const DIORAMA_MAX_POLAR = Math.PI * 0.475;
 const DIORAMA_IDLE_AUTOROTATE_DELAY = 2.8;
 
 const PLAY_DEFAULT_DISTANCE = 6.4;

@@ -430,8 +430,9 @@ function bootstrap(): void {
       latestHighlightWish = newWish;
 
       audio.playWishLaunch();
+      hud?.showWishCeremonyBanner(newWish);
       scene.launchWishOrnament(newWish, () => {
-        hud?.showToast('心愿已点亮并化作光饰悬于圣诞树枝头');
+        hud?.showToast('心愿已流光点亮，化作星饰悬于奇境圣诞树枝头');
       });
     },
     onFocusShardHint: (shardId) => {
